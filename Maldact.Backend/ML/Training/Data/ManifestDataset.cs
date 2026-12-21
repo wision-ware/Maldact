@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using Maldact.Common.Configuration.Extensions;
 using Maldact.Core.Config.ConfigDefinitions;
 using Maldact.Core.Data;
 using Maldact.Core.ML;
@@ -12,6 +13,7 @@ namespace Maldact.Backend.ML.Training.Data;
 public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRawLabeledTrainingDataLoader
 {
     private const int BufferSize = 4096;
+    private const double SampleRateToleranceHz = 1e-6;
     
     private readonly string _datasetDirectory;
     private readonly DatasetManifest _manifest;
@@ -45,7 +47,9 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
     /// Seed for picking random windows, or <see langword="null"/> for a different order on every run.
     /// </param>
     /// <exception cref="FileNotFoundException">The manifest or one of its recordings does not exist.</exception>
-    /// <exception cref="InvalidDataException">The manifest is invalid.</exception>
+    /// <exception cref="InvalidDataException">
+    /// The manifest is invalid, or its sample rate is not the rate that its preprocessing produces.
+    /// </exception>
     public static async Task<ManifestDataset> LoadAsync(string directoryPath, int? rngSeed)
     {
         // todo implement default name passing to decouple form DatasetBaker
@@ -58,6 +62,15 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
                        ?? throw new InvalidDataException("Manifest JSON is empty or invalid");
         
         manifest.Validate(directoryPath);
+
+        // datasets processed by version 1.0.0 kept the raw sample rate after resampling
+        if (manifest.Preprocessing is { } contract && contract.ChangesSampleRate()
+            && Math.Abs(manifest.GlobalSampleRateHz - contract.GetSampleRate()) > SampleRateToleranceHz)
+        {
+            throw new InvalidDataException(
+                $"The processed dataset is stored as {manifest.GlobalSampleRateHz} Hz, but its preprocessing contract " +
+                $"produces {contract.GetSampleRate()} Hz. Run 'dataset process' again.");
+        }
 
         var dataset = new ManifestDataset(directoryPath, manifest, rngSeed);
         dataset.InitializeFileStreams();
@@ -187,7 +200,9 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         
         int bytesPerFrame = featureDim * sizeof(float);
         
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize * bytesPerFrame);
+        // the rented array can be larger than requested, so use only a whole number of frames
+        int bytesPerRead = BufferSize * bytesPerFrame;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(bytesPerRead);
         try
         {
             foreach (var streamInfo in _manifest.CrossValidationStreams)
@@ -196,11 +211,13 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
                 long currentByteOffset = 0;
 
                 int bytesRead;
-                while ((bytesRead = RandomAccess.Read(fileStream.SafeFileHandle, buffer, currentByteOffset)) > 0)
+                while ((bytesRead = RandomAccess.Read(fileStream.SafeFileHandle, buffer.AsSpan(0, bytesPerRead), currentByteOffset)) > 0)
                 {
-                    currentByteOffset += bytesRead;
                     int framesRead = bytesRead / bytesPerFrame;
                     if (framesRead == 0) break; 
+
+                    // a read can end inside a frame, and the next read must start at that frame
+                    currentByteOffset += framesRead * bytesPerFrame;
 
                     Span<float> flatFloats = MemoryMarshal.Cast<byte, float>(buffer.AsSpan(0, framesRead * bytesPerFrame));
 

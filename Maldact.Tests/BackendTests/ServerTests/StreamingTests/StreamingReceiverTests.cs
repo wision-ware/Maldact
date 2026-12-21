@@ -93,6 +93,30 @@ public class StreamingReceiverTests
         decodedChunk[(1 * MockInputDimension) + 5].Should().Be(16.0f); 
     }
     
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1001)]
+    [InlineData(1_000_000)]
+    public async Task RunAsync_NetworkSplitsFrames_PassesOnEveryFrameInOrder(int bytesPerRead)
+    {
+        // arrange: 2 full chunks, 10 more frames, and an incomplete frame
+        const int completeValues = (2 * ReceiverChunkSize + 10) * MockInputDimension;
+        float[] values = Enumerable.Range(0, completeValues + 3).Select(i => (float)i).ToArray();
+        byte[] payload = new byte[values.Length * sizeof(float)];
+        Buffer.BlockCopy(values, 0, payload, 0, payload.Length);
+        
+        var engine = new StubInferenceEngine();
+        var repo = new StubResultRepository();
+        using var stream = new FragmentingStream(payload, bytesPerRead);
+
+        // act
+        await new StreamingReceiver(stream, engine, repo).RunAsync(CancellationToken.None);
+
+        // assert
+        engine.CapturedChunks.SelectMany(c => c).Should().Equal(values.Take(completeValues));
+        repo.SavedBatches.Should().HaveCount(3, "the results of the last, shorter chunk must be saved too");
+    }
+
     /// <summary>Creates one chunk of frames in which every value is different.</summary>
     private static byte[] GenerateDeterministicChunk()
     {
@@ -129,6 +153,13 @@ public class StreamingReceiverTests
             await Task.Delay(-1, cancellationToken);
             return 0;
         }
+    }
+
+    /// <summary>A stream that returns only a few bytes per read, like a slow network connection.</summary>
+    private class FragmentingStream(byte[] data, int bytesPerRead) : MemoryStream(data)
+    {
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            base.ReadAsync(buffer[..Math.Min(buffer.Length, bytesPerRead)], cancellationToken);
     }
 
     /// <summary>Records the chunks it receives and returns one result for each.</summary>

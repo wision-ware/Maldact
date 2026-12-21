@@ -199,4 +199,75 @@ public class ManifestDatasetTests
         events[1].StartOffset.TotalMilliseconds.Should().Be(20);
         events[1].EndOffset.TotalMilliseconds.Should().Be(30);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public async Task GetContinuousWindows_RecordingsLongerThanOneRead_ReturnsEveryFrameInOrder(int channels)
+    {
+        // arrange: two recordings that need several reads, in which every value is different
+        const int frames = 20_000;
+        using var dir = new TempDirectory();
+        float[] first = Enumerable.Range(0, frames * channels).Select(i => (float)i).ToArray();
+        float[] second = first.Select(v => -v - 1).ToArray();
+        dir.WriteBinary("train.bin", first);
+        dir.WriteBinary("val1.bin", first);
+        dir.WriteBinary("val2.bin", second);
+        WriteManifest(dir, channels, storedRateHz: 100, [], [("val1.bin", frames * 10), ("val2.bin", frames * 10)]);
+        using var dataset = await ManifestDataset.LoadAsync(dir.DirectoryPath, rngSeed: 42);
+
+        // act
+        var chunks = ((IRawContinuousLabeledDataLoader)dataset).GetContinuousWindows().ToList();
+
+        // assert
+        chunks.Should().HaveCountGreaterThan(2, "otherwise, this test doesn't cover the boundary between reads");
+        chunks.SelectMany(c => c).Should().OnlyContain(frame => frame.Length == channels);
+        chunks.SelectMany(c => c).SelectMany(frame => frame).SequenceEqual(first.Concat(second)).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task LoadAsync_SampleRateDoesNotMatchResampling_AsksToProcessTheDatasetAgain()
+    {
+        // arrange: version 1.0.0 stored the raw rate of 100 Hz here
+        using var dir = new TempDirectory();
+        dir.WriteBinary("train.bin", new float[20]);
+        dir.WriteBinary("val1.bin", new float[20]);
+        var resampling = new PreprocessingStep
+        {
+            Type = PreprocessingStep.PreprocessingStepType.Resampling, Resampling = new ResamplingOptions { TargetHz = 50 }
+        };
+        WriteManifest(dir, channels: 1, storedRateHz: 100, [resampling], [("val1.bin", 200)]);
+
+        // act & assert
+        await FluentActions.Awaiting(() => ManifestDataset.LoadAsync(dir.DirectoryPath, rngSeed: 42))
+            .Should().ThrowAsync<InvalidDataException>().WithMessage("*dataset process*");
+    }
+
+    private static void WriteManifest(
+        TempDirectory dir, int channels, double storedRateHz, List<PreprocessingStep> pipeline,
+        (string FileName, double DurationMs)[] validation)
+    {
+        var manifest = new DatasetManifest
+        {
+            DatasetName = "Test",
+            GlobalSampleRateHz = storedRateHz,
+            Classes = ["Dog"],
+            Preprocessing = new PreprocessingContract
+            {
+                InputDimension = channels,
+                InputSampleRate = 100,
+                Pipeline = pipeline,
+                FinalReshaping = new ReshapingOptions { TargetDimension = channels, Method = ReshapingOptions.ReshapeMethod.Strict }
+            },
+            TrainingStreams = [new StreamManifest { FileName = "train.bin", DurationMs = validation[0].DurationMs }],
+            CrossValidationStreams = validation
+                .Select(v => new StreamManifest { FileName = v.FileName, DurationMs = v.DurationMs }).ToList()
+        };
+        dir.WriteText(DatasetBaker.BakedManifestName, JsonSerializer.Serialize(manifest, DatasetJsonContext.Default.DatasetManifest));
+    }
 }
