@@ -116,7 +116,9 @@ Changes the sample rate.
 | `targetHz` | **Required.** New sample rate, in Hz. |
 | `aggregationFunctionUsed` | How to combine frames when downsampling: `mean` (default), `min`, `max`, `first`, or `last`. Upsampling interpolates linearly. |
 
-> **Training does not support this step yet.** The processed dataset keeps the original sample rate in its manifest, so training fails or uses misaligned labels. Resample the recordings before you import them.
+The contract's `inputSampleRate` must equal the dataset's `globalSampleRateHz`. Otherwise, `dataset process` fails.
+
+> **Upgrading from 1.0.0:** Run `dataset process` again for datasets that were processed with a resampling step. Version 1.0.0 stored the wrong sample rate for them, so `model train` now rejects them.
 
 ## Model specification
 

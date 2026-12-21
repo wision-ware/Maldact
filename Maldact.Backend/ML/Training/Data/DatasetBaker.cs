@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Maldact.Backend.Preprocessing.Pipelines;
+using Maldact.Common.Configuration.Extensions;
 using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Backend.ML.Training.Data;
@@ -11,6 +12,7 @@ public sealed class DatasetBaker
     public const string DefaultManifestName = "dataset.json";
     /// <summary>File name of a preprocessed dataset's manifest.</summary>
     public const string BakedManifestName = "dataset.processed.json";
+    private const double SampleRateToleranceHz = 1e-6;
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     /// <summary>
@@ -24,9 +26,12 @@ public sealed class DatasetBaker
     /// <exception cref="ArgumentException">A directory is empty.</exception>
     /// <exception cref="FileNotFoundException">The manifest or one of its streams does not exist.</exception>
     /// <exception cref="InvalidOperationException">The contract has no input dimension.</exception>
-    /// <exception cref="InvalidDataException">The manifest is invalid.</exception>
+    /// <exception cref="InvalidDataException">
+    /// The manifest is invalid, or the contract resamples from a different rate than the dataset's.
+    /// </exception>
     /// <remarks>
-    /// The new manifest keeps the original sample rate and durations, even if the pipeline resamples.
+    /// If the pipeline resamples, the new manifest has the new sample rate, and its durations and events end with
+    /// the last frame that was written.
     /// </remarks>
     public async Task ProcessDatasetAsync(
         string sourceDirectory, 
@@ -50,6 +55,14 @@ public sealed class DatasetBaker
             ?? throw new InvalidDataException($"Dataset manifest at '{manifestSourcePath}' resolved to an invalid null state.");
         
         manifest.Validate(sourceDirectory);
+
+        bool resamples = contract.ChangesSampleRate();
+        if (resamples && Math.Abs(contract.InputSampleRate!.Value - manifest.GlobalSampleRateHz) > SampleRateToleranceHz)
+        {
+            throw new InvalidDataException(
+                $"The preprocessing contract resamples from {contract.InputSampleRate} Hz, " +
+                $"but the dataset was recorded at {manifest.GlobalSampleRateHz} Hz.");
+        }
 
         Directory.CreateDirectory(targetDirectory);
 
@@ -80,9 +93,54 @@ public sealed class DatasetBaker
         });
 
         var stampedManifest = manifest with { Preprocessing = contract };
+        if (resamples)
+        {
+            StreamManifest Adjust(StreamManifest stream) =>
+                AdjustToResampledFile(stream, sourceDirectory, targetDirectory, manifest.GlobalSampleRateHz, contract);
+
+            stampedManifest = stampedManifest with
+            {
+                GlobalSampleRateHz = contract.GetSampleRate(),
+                TrainingStreams = manifest.TrainingStreams.Select(Adjust).ToList(),
+                CrossValidationStreams = manifest.CrossValidationStreams.Select(Adjust).ToList()
+            };
+        }
+
         string manifestTargetPath = Path.Combine(targetDirectory, BakedManifestName);
 
         string serializedManifest = JsonSerializer.Serialize(stampedManifest, DatasetJsonContext.Default.DatasetManifest);
         await File.WriteAllTextAsync(manifestTargetPath, serializedManifest);
+    }
+
+    /// <summary>Shortens a stream's duration and events by the time that resampling cut off at its end.</summary>
+    /// <remarks>
+    /// The resampler needs the next input frame to complete an output frame, so its output can be slightly shorter
+    /// than its input. Without this, training would read past the end of the file.
+    /// </remarks>
+    private static StreamManifest AdjustToResampledFile(
+        StreamManifest stream, string sourceDirectory, string targetDirectory, double sourceRateHz, PreprocessingContract contract)
+    {
+        double rawMs = GetFileDurationMs(
+            Path.Combine(sourceDirectory, stream.FileName), contract.InputDimension!.Value, sourceRateHz);
+        double resampledMs = GetFileDurationMs(
+            Path.Combine(targetDirectory, stream.FileName), contract.FinalReshaping!.TargetDimension!.Value, contract.GetSampleRate());
+
+        // subtract only the difference, so that a wrong duration in the raw manifest is still detected in training
+        double durationMs = stream.DurationMs - Math.Max(0, rawMs - resampledMs);
+
+        return stream with
+        {
+            DurationMs = durationMs,
+            Events = stream.Events
+                .Where(e => e.StartMs < durationMs)
+                .Select(e => e with { EndMs = Math.Min(e.EndMs, durationMs) })
+                .ToList()
+        };
+    }
+
+    private static double GetFileDurationMs(string path, int featuresPerFrame, double sampleRateHz)
+    {
+        long frames = new FileInfo(path).Length / (featuresPerFrame * sizeof(float));
+        return frames * 1000.0 / sampleRateHz;
     }
 }

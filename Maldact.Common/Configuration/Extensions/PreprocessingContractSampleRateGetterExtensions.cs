@@ -18,9 +18,19 @@ public static class PreprocessingContractSampleRateGetterExtensions
         if (preprocessingContract.InputSampleRate == null)
             throw new InvalidOperationException("PreprocessingContract is missing the required InputSampleRate.");
 
-        var lastResampling = preprocessingContract.Pipeline
-            .LastOrDefault(s => s.Type == PreprocessingStep.PreprocessingStepType.Resampling && s.Resampling?.TargetHz != null);
-
-        return lastResampling?.Resampling?.TargetHz ?? preprocessingContract.InputSampleRate.Value;
+        return FindLastResampling(preprocessingContract)?.TargetHz ?? preprocessingContract.InputSampleRate.Value;
     }
+
+    /// <summary>Whether the pipeline contains a resampling step.</summary>
+    /// <param name="preprocessingContract">The contract to inspect.</param>
+    public static bool ChangesSampleRate(this PreprocessingContract preprocessingContract)
+    {
+        ArgumentNullException.ThrowIfNull(preprocessingContract);
+        return FindLastResampling(preprocessingContract) is not null;
+    }
+
+    private static ResamplingOptions? FindLastResampling(PreprocessingContract preprocessingContract) =>
+        preprocessingContract.Pipeline
+            .LastOrDefault(s => s.Type == PreprocessingStep.PreprocessingStepType.Resampling && s.Resampling?.TargetHz != null)
+            ?.Resampling;
 }
