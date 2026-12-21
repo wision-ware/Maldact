@@ -7,19 +7,15 @@ using Maldact.Core.Server;
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
 /// <summary>
-/// Handles the allocation and routing setup for inbound telemetry streams.
+/// The <c>stream</c> command, which reserves a slot and returns the port and token for the data connection.
 /// </summary>
 internal class StreamCommand : CommandWrapper
 {
-    /// <summary>
-    /// Gets the root command node for stream setup.
-    /// </summary>
+    /// <inheritdoc />
     public sealed override Command Command { get; protected set; }
 
-    /// <summary>
-    /// Initializes a new instance of the stream command.
-    /// </summary>
-    /// <param name="context">The execution context for the current session.</param>
+    /// <summary>Creates the command.</summary>
+    /// <param name="context">The session that the command acts on.</param>
     public StreamCommand(SessionContext context) : base(context)
     {
         Command = new Command("stream", "Setup streaming allocation from client.");
@@ -30,7 +26,6 @@ internal class StreamCommand : CommandWrapper
     {
         try
         {
-            // elevate the stream state for the client parser
             if (parseResult.Configuration.Output is CommandResultCapture capture)
             {
                 capture.ResultType = CommandResponse.Type.Stream;

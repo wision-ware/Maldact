@@ -2,21 +2,16 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Core.Data;
 
-/// <summary>
-/// Defines the contract for streaming continuous chunks of data from a dataset. 
-/// Primarily used for unsupervised learning or whole-file continuous evaluation.
-/// </summary>
+/// <summary>Supplies the validation data as one continuous recording. Used to tune consolidators.</summary>
 public interface IRawContinuousLabeledDataLoader
 {
-    /// <summary>
-    /// Yields contiguous, sequential chunks of features from the cross-validation streams.
-    /// </summary>
-    /// <returns>An enumerable of 2D arrays representing sequential feature chunks formatted as [Frames][Features].</returns>
+    /// <summary>Reads the validation streams one after another, in consecutive chunks of varying length.</summary>
+    /// <returns>Chunks indexed as [timestep][feature].</returns>
     IEnumerable<float[][]> GetContinuousWindows();
     
     /// <summary>
-    /// Retrieves all ground truth events across the evaluation dataset, mapped to a continuous cumulative timeline.
+    /// Gets the labeled events of all validation streams, with offsets shifted as if the streams were joined end to
+    /// end.
     /// </summary>
-    /// <returns>An array of absolute events where timestamps represent the offset from the start of the concatenated stream sequence.</returns>
     AbsoluteEvent[] GetGroundTruthEvents();
 }

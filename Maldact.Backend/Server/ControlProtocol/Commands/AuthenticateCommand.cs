@@ -5,20 +5,14 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
-/// <summary>
-/// Handles session authentication via identity tokens.
-/// </summary>
+/// <summary>The <c>authenticate</c> command, which logs a session in with an access key.</summary>
 internal class AuthenticateCommand : CommandWrapper
 {
-    /// <summary>
-    /// Gets the root command node for authentication.
-    /// </summary>
+    /// <inheritdoc />
     public sealed override Command Command { get; protected set; }
     
-    /// <summary>
-    /// Initializes a new instance of the authentication command.
-    /// </summary>
-    /// <param name="context">The execution context for the current session.</param>
+    /// <summary>Creates the command.</summary>
+    /// <param name="context">The session that the command acts on.</param>
     public AuthenticateCommand(SessionContext context) : base(context)
     {
         Command = new Command("authenticate", "Authenticate for regular or admin access.")

@@ -3,25 +3,28 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Consolidation;
 
-/// <summary>
-/// Defines a strict mathematical scoring contract for structural window consolidation engines.
-/// </summary>
+/// <summary>Computes a running score over a sliding window. Implementations hold the state for one class.</summary>
 public interface IWindowScorer
 {
-    /// <summary>
-    /// Calculates the updated state of the window based on incoming and exiting values.
-    /// </summary>
-    /// <param name="incomingValue">The new prediction value entering the window.</param>
-    /// <param name="exitingValue">The oldest prediction value exiting the delay buffer.</param>
-    /// <returns>The newly calculated mass.</returns>
+    /// <summary>Updates the score for the next frame.</summary>
+    /// <param name="incomingValue">Probability of the frame entering the window.</param>
+    /// <param name="exitingValue">
+    /// Probability of the frame leaving the window, or 0 while the window is still filling.
+    /// </param>
+    /// <returns>The new score.</returns>
     float CalculateScore(float incomingValue, float exitingValue);
 }
 
 /// <summary>
-/// A high-performance, JIT-inlined generic engine that manages delayed-reader bounding boxes, 
-/// zero-allocation flat ring buffers, and sub-frame continuous centroid math.
+/// Detects events per class by comparing a window's score with two thresholds. Shared by the sliding-window and
+/// exponential consolidators.
 /// </summary>
-/// <typeparam name="TScorer">The strict mathematical strategy struct used for window state evaluation.</typeparam>
+/// <typeparam name="TScorer">How to score a window. A struct, so that the JIT can inline it.</typeparam>
+/// <remarks>
+/// The score looks ahead: it covers the window's newest frames, while event boundaries and averages are taken at
+/// the frame leaving the window. An event therefore starts up to one window before its high-probability frames. An
+/// event that is still open when the stream ends is never returned.
+/// </remarks>
 public class SlidingWindowConsolidationEngine<TScorer> where TScorer : struct, IWindowScorer
 {
     private readonly float _activationThreshold;
@@ -31,11 +34,10 @@ public class SlidingWindowConsolidationEngine<TScorer> where TScorer : struct, I
     
     private long _totalSamplesProcessed;
     
-    // flattened 1D array to guarantee contiguous CPU cache locality for the sliding window
+    // the last windowSize frames, stored as [frame * classes + class]
     private readonly float[] _flatRingBuffer;
     private int _ringHead;
 
-    // independently stateful struct arrays for zero-allocation strategy delegation
     private readonly TScorer[] _scorers;
     private readonly double[] _centroidAccumulators;
     private readonly double[] _centroidWeightTotals;
@@ -45,9 +47,14 @@ public class SlidingWindowConsolidationEngine<TScorer> where TScorer : struct, I
     private readonly TimeStamper _stamper;
     private readonly List<ResultEntry> _yieldBuffer = [];
 
-    /// <summary>
-    /// initializes the core state machine and internal memory structures.
-    /// </summary>
+    /// <summary>Creates an engine for one stream.</summary>
+    /// <param name="sampleRateHz">Rate of the prediction frames, in Hz.</param>
+    /// <param name="sessionStartTime">Time of the stream's first frame.</param>
+    /// <param name="windowSizeSamples">Window length in frames, at least 1.</param>
+    /// <param name="classes">The classes, in the order of the model's outputs.</param>
+    /// <param name="activationThreshold">Score at or above which an event starts.</param>
+    /// <param name="deactivationThreshold">Score at or below which an event ends.</param>
+    /// <param name="scorerTemplate">The initial scorer, copied for each class.</param>
     public SlidingWindowConsolidationEngine(
         double sampleRateHz,
         StreamTime sessionStartTime,
@@ -68,21 +75,21 @@ public class SlidingWindowConsolidationEngine<TScorer> where TScorer : struct, I
         _centroidAccumulators = new double[classes.Length];
         _centroidWeightTotals = new double[classes.Length];
         
-        // strictly pre-allocate ring buffer bounds as a single flat array
         _flatRingBuffer = new float[_windowSizeSamples * classes.Length];
 
         for (int i = 0; i < classes.Length; i++)
         {
-            // value-copy the template state to distribute configuration independently 
+            // structs are copied, so every class gets its own state
             _scorers[i] = scorerTemplate;
         }
         
         _stamper = new TimeStamper(sampleRateHz, sessionStartTime);
     }
 
-    /// <summary>
-    /// Executes the core hysteresis tracking loop over a multi-class prediction chunk via flat memory spans.
-    /// </summary>
+    /// <summary>Processes the next frames of the stream.</summary>
+    /// <param name="input">Class probabilities, stored as [frame * classes + class].</param>
+    /// <returns>The events that ended in these frames.</returns>
+    /// <exception cref="ArgumentException">The input length is not a multiple of the number of classes.</exception>
     public ResultEntry[] Consolidate(ReadOnlySpan<float> input)
     {
         if (input.Length == 0) return [];
@@ -106,10 +113,9 @@ public class SlidingWindowConsolidationEngine<TScorer> where TScorer : struct, I
                 float incomingValue = input[inputOffset + j];
                 float exitingValue = _flatRingBuffer[ringOffset + j];
                 
-                // overwrite the oldest value in the flat ring buffer with the new incoming value
                 _flatRingBuffer[ringOffset + j] = incomingValue;
                 
-                // capture struct via ref to mutate array contents in-place without defensive copying
+                // by reference, otherwise the state change would be lost on a copy
                 ref var scorer = ref _scorers[j];
                 var currentScore = scorer.CalculateScore(incomingValue, exitingValue);
 

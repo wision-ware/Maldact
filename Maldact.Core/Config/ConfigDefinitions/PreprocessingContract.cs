@@ -4,43 +4,36 @@ using System.ComponentModel.DataAnnotations;
 
 
 /// <summary>
-/// The root configuration payload defining a complete, sequential Data Signal Processing (DSP) pipeline.
+/// Describes the preprocessing pipeline that turns raw data into model input. The same contract is used for
+/// training and for live inference.
 /// </summary>
 public record PreprocessingContract
 {
-    /// <summary>
-    /// An ordered sequence of processing steps. Data flows from index 0 to the end of the list.
-    /// </summary>
+    /// <summary>The processing steps, in the order they run.</summary>
     [Required]
     public List<PreprocessingStep> Pipeline { get; init; } = new();
     
     /// <summary>
-    /// The final reshaping enforcement applied after all pipeline steps have completed.
+    /// Reshaping applied after the last step. Its target dimension is the pipeline's output dimension.
     /// </summary>
     [Required]
     public ReshapingOptions? FinalReshaping { get; init; }
     
-    /// <summary>
-    /// The number of features (variables) per timestep present in the raw input data.
-    /// </summary>
+    /// <summary>Number of features per timestep in the raw data.</summary>
     [Required]
     public int? InputDimension { get; init; }
     
-    /// <summary>
-    /// The sampling frequency (in Hertz) of the raw input data.
-    /// </summary>
+    /// <summary>Sample rate of the raw data, in Hz.</summary>
     [Required]
     public double? InputSampleRate { get; init; }
 }
 
 /// <summary>
-/// Defines a single transformational step within the DSP pipeline.
+/// One step of the pipeline. <see cref="Type"/> selects the operation, and the matching options object must be set.
 /// </summary>
 public record PreprocessingStep : IValidatableObject
 {
-    /// <summary>
-    /// The mathematical category of this processing step.
-    /// </summary>
+    /// <summary>The available operations.</summary>
     public enum PreprocessingStepType
     {
         Imputation,     
@@ -52,24 +45,26 @@ public record PreprocessingStep : IValidatableObject
         FourierTransform
     }
     
-    /// <summary>
-    /// Identifies which operation this step performs. 
-    /// Determines which of the corresponding Options objects must be populated.
-    /// </summary>
+    /// <summary>The operation this step performs.</summary>
     [Required]
     public PreprocessingStepType? Type { get; init; }
     
+    /// <summary>Options for <see cref="PreprocessingStepType.Imputation"/>.</summary>
     public ImputationOptions? Imputation { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.Smoothing"/>.</summary>
     public SmoothingOptions? Smoothing { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.Resampling"/>.</summary>
     public ResamplingOptions? Resampling { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.Normalization"/>.</summary>
     public NormalizationOptions? Normalization { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.FourierTransform"/>.</summary>
     public FftOptions? Fft { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.Reshaping"/>.</summary>
     public ReshapingOptions? Reshaping { get; init; }
+    /// <summary>Options for <see cref="PreprocessingStepType.Rescaling"/>.</summary>
     public RescalingOptions? Rescaling { get; init; }
 
-    /// <summary>
-    /// Ensures that the required configuration object is provided based on the selected Type.
-    /// </summary>
+    /// <summary>Checks that the options object for <see cref="Type"/> is set.</summary>
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (Type == PreprocessingStepType.Imputation && Imputation == null)
@@ -95,151 +90,138 @@ public record PreprocessingStep : IValidatableObject
     }
 }
 
-/// <summary>
-/// Configuration for cleaning NaN and Infinity values from the data stream.
-/// </summary>
+/// <summary>Options for replacing NaN and infinite values.</summary>
 public record ImputationOptions
 {
+    /// <summary>How to replace an invalid value: with the feature's last valid value, or with zero.</summary>
     public enum ImputationMethod { ForwardFill, ZeroFill }
     
-    /// <summary>
-    /// The strategy used to replace invalid values (e.g., carrying the last known value forward vs zeroing it out).
-    /// </summary>
+    /// <summary>The replacement strategy.</summary>
     [Required]
     public ImputationMethod? Method { get; init; }
 }
 
-/// <summary>
-/// Configuration for removing high-frequency noise from time-series data.
-/// </summary>
+/// <summary>Options for smoothing out high-frequency noise.</summary>
 public record SmoothingOptions
 {
+    /// <summary>The available smoothing filters.</summary>
     public enum SmoothingMethod { MovingAverage, ExponentialSmoothing }
     
-    /// <summary>
-    /// The algorithmic approach to smoothing the data.
-    /// </summary>
+    /// <summary>The filter to use.</summary>
     [Required]
     public SmoothingMethod? Method { get; init; }
     
     /// <summary>
-    /// The number of historical timesteps to consider when calculating the smoothed value.
+    /// Window length in timesteps. For exponential smoothing it only sets the default <see cref="Gamma"/>.
     /// </summary>
     [Required]
     [Range(2, int.MaxValue)] 
     public int? WindowSize { get; init; }
 
     /// <summary>
-    /// The decay factor for Exponential Smoothing. A higher gamma discounts older observations faster.
+    /// Weight of the newest sample in exponential smoothing, from 0 to 1. Higher values smooth less. Defaults to 2
+    /// / (<see cref="WindowSize"/> + 1).
     /// </summary>
     [Range(0.0001, 1)] 
     public float? Gamma { get; init; } = null;
 }
 
-/// <summary>
-/// Configuration for altering the time-domain frequency of the streaming data.
-/// </summary>
+/// <summary>Options for changing the sample rate.</summary>
 public record ResamplingOptions
 {
+    /// <summary>How to combine the samples that fall into one output sample when downsampling.</summary>
     public enum AggregationFunction { Mean, Min, Max, First, Last }
     
-    /// <summary>
-    /// The desired output frequency in Hertz.
-    /// </summary>
+    /// <summary>The output sample rate, in Hz.</summary>
     [Required]
     public double? TargetHz { get; init; }
     
-    /// <summary>
-    /// The mathematical strategy used to collapse multiple frames into a single frame when downsampling.
-    /// </summary>
+    /// <summary>The aggregation used when downsampling. Upsampling always interpolates linearly.</summary>
     public AggregationFunction AggregationFunctionUsed { get; init; } = AggregationFunction.Mean; 
 }
 
-/// <summary>
-/// Configuration for scaling data to conform to standard statistical distributions.
-/// </summary>
+/// <summary>Options for normalizing feature values.</summary>
+/// <remarks>
+/// A statistic left as <see langword="null"/> is computed separately for every chunk and feature. Chunk sizes
+/// differ between dataset processing and live streaming, so set the statistics explicitly whenever you know them.
+/// Values set here apply to all features.
+/// </remarks>
 public record NormalizationOptions
 {
+    /// <summary>The available normalizations.</summary>
     public enum NormalizationMethod { MinMax, ZScore }
     
-    /// <summary>
-    /// The statistical strategy used to normalize the values.
-    /// </summary>
+    /// <summary>The normalization to apply.</summary>
     [Required]
     public NormalizationMethod? Method { get; init; }
     
-    /// <summary>Absolute minimum bound for MinMax scaling. If null, calculated dynamically per chunk.</summary>
+    /// <summary>Value mapped to 0 by min-max scaling.</summary>
     public float? MinBound { get; init; } = null;
-    /// <summary>Absolute maximum bound for MinMax scaling. If null, calculated dynamically per chunk.</summary>
+    /// <summary>Value mapped to 1 by min-max scaling. Values outside the bounds are not clipped.</summary>
     public float? MaxBound { get; init; } = null;
     
-    /// <summary>Absolute standard deviation for Z-Score scaling. If null, calculated dynamically per chunk.</summary>
+    /// <summary>Standard deviation used by z-score scaling.</summary>
     public float? StdDev { get; init; } = null;
-    /// <summary>Absolute mean for Z-Score scaling. If null, calculated dynamically per chunk.</summary>
+    /// <summary>Mean used by z-score scaling.</summary>
     public float? Mean { get; init; } = null;
 }
 
-/// <summary>
-/// Configuration for extracting frequency-domain features via Fast Fourier Transform.
-/// </summary>
+/// <summary>Options for extracting frequency features with a sliding FFT.</summary>
 public record FftOptions
 {
-    /// <summary>
-    /// The size of the sliding time window required before an FFT is computed.
-    /// </summary>
+    /// <summary>Length of the FFT window, in timesteps. Output is zero until the first window has filled.</summary>
     [Required]
     [Range(2, int.MaxValue)]
     public int? WindowSize { get; init; }
 
     /// <summary>
-    /// The number of low-end frequency bins (magnitudes) to pass to the next stage of the pipeline.
+    /// Number of frequency bins to keep per feature, starting from the lowest (DC). Must not exceed
+    /// <see cref="WindowSize"/>.
     /// </summary>
     [Required]
     [Range(1, int.MaxValue)]
     public int? NumberOfFrequenciesToKeep { get; init; }
     
     /// <summary>
-    /// Whether to append phase angle calculations alongside the magnitude bins.
+    /// Whether to output phase angles as well as magnitudes, which doubles the number of output features.
     /// </summary>
     public bool IncludePhase { get; init; } = false;
 }
 
-/// <summary>
-/// Configuration for altering the dimensionality (number of features) of a data frame.
-/// </summary>
+/// <summary>Options for changing the number of features per timestep.</summary>
 public record ReshapingOptions
 {
+    /// <summary>
+    /// How to reach the target dimension: interpolate between features, fail on a mismatch, or cut off extra
+    /// features and pad missing ones with zeros.
+    /// </summary>
     public enum ReshapeMethod { Interpolation, Strict, TruncateOrZeroFill }
     
-    /// <summary>
-    /// The strategy used to add or remove features to match the target dimension.
-    /// </summary>
+    /// <summary>The reshaping strategy.</summary>
     [Required]
     public ReshapeMethod? Method { get; init; }
     
-    /// <summary>
-    /// The desired number of features per frame.
-    /// </summary>
+    /// <summary>The number of features per timestep to produce.</summary>
     [Required]
     public int? TargetDimension { get; init; }
 }
 
-/// <summary>
-/// Configuration for applying arbitrary mathematical scalar transformations to the data.
-/// </summary>
+/// <summary>Options for applying a function to every value.</summary>
 public record RescalingOptions
 {
+    /// <summary>
+    /// The available functions: x * <see cref="Multiplier"/> + <see cref="Offset"/>, sign(x) * ln(1 + abs(x)), and
+    /// e^x.
+    /// </summary>
     public enum RescalingMethod { Linear, Logarithmic, Exponential }
     
-    /// <summary>
-    /// The function applied to every individual feature element.
-    /// </summary>
+    /// <summary>The function to apply.</summary>
     [Required]
     public RescalingMethod? Method { get; init; }
 
-    /// <summary>The coefficient applied during Linear scaling (New = Old * Multiplier + Offset).</summary>
+    /// <summary>Factor used by linear rescaling.</summary>
     public float Multiplier { get; init; } = 1.0f;
     
-    /// <summary>The bias applied during Linear scaling (New = Old * Multiplier + Offset).</summary>
+    /// <summary>Offset added by linear rescaling.</summary>
     public float Offset { get; init; } = 0.0f;
 }

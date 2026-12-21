@@ -34,8 +34,7 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
         string contractJson = JsonSerializer.Serialize(_sampleContract);
         await File.WriteAllTextAsync(contractPath, contractJson);
 
-        // Generate dummy binary files to satisfy the file I/O checks during baking
-        // Using a tiny 256-byte buffer just to give the baker something to open and read
+        // Write recordings with arbitrary content
         byte[] dummyBinaryData = new byte[256]; 
         await File.WriteAllBytesAsync(Path.Combine(datasetDir, "train_01.bin"), dummyBinaryData);
         await File.WriteAllBytesAsync(Path.Combine(datasetDir, "val_01.bin"), dummyBinaryData);
@@ -44,13 +43,13 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
         
         this.Out.Profile.Width = 300;
         
-        // ACT: Execute the command just like a user would in the CLI
+        // ACT
         int exitCode = await App.RunAsync(new[] 
         { 
             "dataset", "process", 
             datasetDir, 
             "--contract", contractPath,
-            "--parallelism", "2" // Restrict threads to keep the test environment stable
+            "--parallelism", "2"
         });
 
         // ASSERT
@@ -62,19 +61,17 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
         // Verify the baker actually created the target directory structure
         Directory.Exists(expectedOutputDir).Should().BeTrue("the baker must physically create the output directory");
         
-        // Optionally: Assert that specific baked tensor files exist, depending on what your DatasetBaker outputs
-        // File.Exists(Path.Combine(expectedOutputDir, "train_01.tensor")).Should().BeTrue();
     }
     
     [Fact]
     public async Task ModelTrainCommand_WithValidConfigurations_SuccessfullyAssemblesDeploymentBundle()
     {
-        // ARRANGE: Scaffold physical directory boundaries
+        // ARRANGE: Create the workspace directories
         string workspaceDir = Path.Combine(TestDirectory, "TrainingWorkspace");
         string datasetSrcDir = Path.Combine(workspaceDir, "DatasetSource");
         Directory.CreateDirectory(datasetSrcDir);
 
-        this.Out.Profile.Width = 300; // Shield from word-wrap newlines breaking absolute path strings
+        this.Out.Profile.Width = 300; // keep long paths on one line
 
         // Write parameter configuration files to the workspace root
         string trainConfigPath = Path.Combine(workspaceDir, "training.json");
@@ -146,13 +143,13 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
         string contractPath = Path.Combine(datasetSrcDir, "contract.json");
         await File.WriteAllTextAsync(contractPath, JsonSerializer.Serialize(_sampleContract));
 
-        // THE ML HACK: Create a mathematically unmistakable dataset
+        // A dataset that is trivial to learn: "Active" frames are 10, "Idle" frames are 0
         byte[] dummyTrainBytes = new byte[8192];
-        byte[] dummyValBytes = new byte[8192]; // completely zeros -> "Idle"
+        byte[] dummyValBytes = new byte[8192]; // all "Idle"
 
         // In _sampleManifest, "Active" is from 500ms to 1500ms.
         // At 100Hz, 1 frame = 2 features = 8 bytes. 500ms starts at frame 50 (byte 400). 1500ms ends at frame 150 (byte 1200).
-        // Inject a massive 10.0f signal precisely into the "Active" window.
+        // Set the frames of the "Active" event to 10
         for (int i = 400; i < 1200; i += 4)
         {
             Buffer.BlockCopy(BitConverter.GetBytes(10.0f), 0, dummyTrainBytes, i, 4);
@@ -197,7 +194,7 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             }, serverCts.Token);
         });
 
-        await Task.Delay(1000); // Give the TCP listeners and Torch engine time to boot
+        await Task.Delay(1000); // Wait until the server is listening
 
         try
         {
@@ -219,7 +216,7 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             int streamExitCode = await App.RunAsync(new[] { "stream" });
             streamExitCode.Should().Be(0, "the streaming client must cleanly ingest the MemoryStream and disconnect");
 
-            // Give the inference engine time to chew through the 16 chunks
+            // Wait until all chunks have been processed
             await Task.Delay(1000);
 
             // ==========================================
@@ -228,7 +225,6 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             var resultsConsole = new TestConsole();
             resultsConsole.Profile.Width = 300;
             
-            // To ensure we catch errors if the payload is empty
             Terminal.Out = resultsConsole;
             Terminal.Error = resultsConsole; 
             Spectre.Console.AnsiConsole.Console = resultsConsole;
@@ -241,7 +237,7 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             string output = resultsConsole.Output;
             output.Should().NotBeNullOrWhiteSpace();
             
-            // Assert that the server actually found our "Active" event, NOT an empty response!
+            // The "Active" event must have been found
             output.Should().NotContain("Empty response", "the ML engine should have positively identified the 10.0f signal");
             output.Should().Contain("Active", "the output JSON or table must contain the predicted 'Active' class label");
         }

@@ -50,7 +50,6 @@ public class SessionContextTests
         context.IsAuthenticated.Should().BeTrue();
         context.AccessPass.Should().Be(pass);
 
-        // secondary mutation attempt must violently fail
         FluentActions.Invoking(() => context.SetAuthenticatedState(new AccessPass(AccessPass.Role.Admin)))
             .Should().Throw<InvalidOperationException>()
             .WithMessage("*already authenticated*");

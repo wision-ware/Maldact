@@ -8,26 +8,19 @@ using Maldact.Core.Server;
 
 namespace Maldact.Backend.Server.ControlProtocol;
 
-/// <summary>
-/// Securely routes raw string input to the appropriate command handlers, strictly isolating parsing state and memory per session.
-/// </summary>
+/// <summary>Parses and runs the text commands that clients send.</summary>
 internal class CommandRouter
 {
-    /// <summary>
-    /// Encapsulates the cached command parser and a concurrency lock for a single session.
-    /// </summary>
+    /// <summary>The command parser of a session and a lock that lets only one command run at a time.</summary>
     private record SessionRouterState(
         CommandLineConfiguration CommandParser,
         SemaphoreSlim ExecutionLock);
 
-    // seamlessly binds the configuration to the session's GC lifecycle, eliminating memory leaks and dictionary thread-safety issues
+    // entries disappear together with their session
     private readonly ConditionalWeakTable<SessionContext, SessionRouterState> _sessionStates = new();
 
-    /// <summary>
-    /// Builds the root command tree and injects the session context into the leaf handlers.
-    /// </summary>
-    /// <param name="context">The isolated session executing the commands.</param>
-    /// <returns>A fully configured command line parser.</returns>
+    /// <summary>Creates the parser with all commands bound to a session.</summary>
+    /// <param name="context">The session that the commands act on.</param>
     private static CommandLineConfiguration GetCommandLineConfiguration(SessionContext context)
     {
         var rootCommand = new RootCommand("Maldact Control Protocol")
@@ -42,26 +35,20 @@ internal class CommandRouter
         return new CommandLineConfiguration(rootCommand);
     }
     
-    /// <summary>
-    /// Executes a raw command string safely against the session's specific parser.
-    /// </summary>
-    /// <param name="input">The raw command line text.</param>
-    /// <param name="context">The session executing the command.</param>
-    /// <returns>A strongly typed response representing the command's standard output or error.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the provided session context is null.</exception>
+    /// <summary>Runs one command.</summary>
+    /// <param name="input">The command line, without the line break.</param>
+    /// <param name="context">The session that sent the command.</param>
+    /// <returns>The command's output. Unhandled exceptions are returned as error responses.</returns>
     public async Task<CommandResponse> ExecuteAsync(string input, SessionContext context)
     {
         if (context == null) throw new ArgumentNullException(nameof(context));
 
-        // get or allocate the session state atomically
         var state = _sessionStates.GetValue(context, ctx => 
             new SessionRouterState(GetCommandLineConfiguration(ctx), new SemaphoreSlim(1, 1)));
 
-        // instantiate per-execution to prevent shared state corruption
         var outputCapture = new CommandResultCapture();
         var outputErrCapture = new CommandResultCapture { ResultType = CommandResponse.Type.Error };
 
-        // synchronize execution per session
         await state.ExecutionLock.WaitAsync();
         try
         {

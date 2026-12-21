@@ -11,8 +11,12 @@ namespace Maldact.Backend.ML.Packaging;
 
 
 /// <summary>
-/// Manages the serialization, compression, and extraction of model deployment artifacts.
+/// Saves and loads deployment artifacts: zip files with a trained model and everything needed to run it.
 /// </summary>
+/// <remarks>
+/// An artifact contains <c>model_spec.json</c>, <c>preprocessing_contract.json</c>, <c>consolidator_config.json</c>
+/// and <c>weights.bin</c>.
+/// </remarks>
 public static class ArtifactManager
 {
     private const string WeightsFileName = "weights.bin";
@@ -22,12 +26,10 @@ public static class ArtifactManager
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
-    /// <summary>
-    /// Serializes and packages a deployment artifact directly into a zip archive via forward-only streams.
-    /// </summary>
-    /// <param name="artifact">The complete model state to package.</param>
-    /// <param name="outputZipPath">The destination file path for the archive.</param>
-    /// <returns>The confirmed output path of the generated zip file.</returns>
+    /// <summary>Writes an artifact to a zip file, replacing any existing file.</summary>
+    /// <param name="artifact">The artifact to save.</param>
+    /// <param name="outputZipPath">Path of the zip file.</param>
+    /// <exception cref="ValidationException">The model specification or preprocessing contract is invalid.</exception>
     public static async Task CreateDeploymentZipAsync(DeploymentArtifact artifact, string outputZipPath)
     {
         ValidateDto(artifact.Specification);
@@ -42,17 +44,17 @@ public static class ArtifactManager
         await WriteJsonEntryAsync(archive, ContractFileName, artifact.Contract);
         await WriteJsonEntryAsync(archive, ConsolidatorFileName, artifact.ConsolidatorConfiguration);
 
-        // bypass compression for high-entropy weight binaries to save cpu overhead
+        // trained weights barely compress
         var weightsEntry = archive.CreateEntry(WeightsFileName, CompressionLevel.NoCompression);
         await using var weightsStream = weightsEntry.Open();
         await weightsStream.WriteAsync(artifact.Parameters.ToBytes());
     }
 
-    /// <summary>
-    /// Extracts, deserializes, and validates a deployment artifact directly from a zip archive stream.
-    /// </summary>
-    /// <param name="zipFilePath">The file path of the archive to load.</param>
-    /// <returns>The fully assembled deployment artifact.</returns>
+    /// <summary>Loads an artifact from a zip file.</summary>
+    /// <param name="zipFilePath">Path of the zip file.</param>
+    /// <exception cref="FileNotFoundException">The zip file does not exist.</exception>
+    /// <exception cref="InvalidDataException">A file is missing from the artifact.</exception>
+    /// <exception cref="ValidationException">The model specification or preprocessing contract is invalid.</exception>
     public static async Task<DeploymentArtifact> LoadDeploymentZipAsync(string zipFilePath)
     {
         if (!File.Exists(zipFilePath))
@@ -72,7 +74,6 @@ public static class ArtifactManager
         var weightsEntry = archive.GetEntry(WeightsFileName) 
                            ?? throw new InvalidDataException($"Missing {WeightsFileName} in artifact.");
         
-        // rent memory stream specifically for the binary payload
         await using var weightsStream = weightsEntry.Open();
         using var ms = new MemoryStream((int)weightsEntry.Length);
         await weightsStream.CopyToAsync(ms);
@@ -98,9 +99,6 @@ public static class ArtifactManager
         };
     }
 
-    /// <summary>
-    /// Streams a serialized JSON representation directly into a zip archive entry.
-    /// </summary>
     private static async Task WriteJsonEntryAsync<T>(ZipArchive archive, string entryName, T payload)
     {
         var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
@@ -108,9 +106,6 @@ public static class ArtifactManager
         await JsonSerializer.SerializeAsync(stream, payload, JsonOptions);
     }
 
-    /// <summary>
-    /// Deserializes a JSON object directly from a zip archive entry stream, avoiding intermediate string allocations.
-    /// </summary>
     private static async Task<T> ReadJsonEntryAsync<T>(ZipArchive archive, string entryName)
     {
         var entry = archive.GetEntry(entryName) 
@@ -121,9 +116,7 @@ public static class ArtifactManager
                ?? throw new InvalidDataException($"Failed to deserialize {entryName}.");
     }
 
-    /// <summary>
-    /// Enforces systemic validation constraints on extracted configuration objects.
-    /// </summary>
+    /// <summary>Throws if an object violates its data annotations.</summary>
     private static void ValidateDto(object dto)
     {
         var context = new ValidationContext(dto, serviceProvider: null, items: null);

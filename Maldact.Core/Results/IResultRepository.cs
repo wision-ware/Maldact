@@ -1,56 +1,34 @@
 namespace Maldact.Core.Results;
 
-/// <summary>
-/// Defines the contract for persisting, querying, and managing inference result boundaries asynchronously.
-/// </summary>
+/// <summary>Stores detected events.</summary>
 public interface IResultRepository
 {
-    /// <summary>
-    /// Persists a batch of new result entries into the repository.
-    /// </summary>
-    /// <param name="results">The array of results to persist.</param>
+    /// <summary>Adds results to the repository.</summary>
+    /// <param name="results">The results to add.</param>
     Task SaveAsync(ResultEntry[] results);
 
-    /// <summary>
-    /// Retrieves specific results by their unique identifiers.
-    /// </summary>
-    /// <param name="resultIds">The sequence of IDs to query.</param>
-    /// <returns>The list of retreived results.</returns>
+    /// <summary>Gets results by ID. IDs that are not found are skipped.</summary>
+    /// <param name="resultIds">The IDs to look up.</param>
     Task<ResultEntry[]> GetAsync(string[] resultIds);
 
-    /// <summary>
-    /// Retrieves the most recently recorded prediction event, or null if the repository is empty.
-    /// </summary>
-    /// <returns>The latest result in the queue.</returns>
+    /// <summary>Gets the result with the latest start time, or <see langword="null"/> if there are none.</summary>
     Task<ResultEntry?> GetLatestAsync();
 
-    /// <summary>
-    /// Deletes specific results from the repository by their unique identifiers.
-    /// </summary>
-    /// <param name="resultIds">The IDs of the records to destroy.</param>
+    /// <summary>Deletes results by ID. IDs that are not found are ignored.</summary>
+    /// <param name="resultIds">The IDs to delete.</param>
     Task DeleteAsync(string[] resultIds);
 
-    /// <summary>
-    /// Retrieves a collection of results that satisfy the specified temporal and classification filters.
-    /// </summary>
-    /// <param name="query">The boundary constraints for the query.</param>
-    /// <returns>The queried results.</returns>
+    /// <summary>Gets the results that match a query, ordered by start time.</summary>
+    /// <param name="query">The filter to apply.</param>
     Task<IEnumerable<ResultEntry>> QueryAsync(ResultQuery query);
 
-    /// <summary>
-    /// Deletes all results that satisfy the specified query parameters.
-    /// </summary>
-    /// <param name="query">The boundary constraints defining the deletion scope.</param>
+    /// <summary>Deletes the results that match a query.</summary>
+    /// <param name="query">The filter to apply.</param>
     Task QueryDeleteAsync(ResultQuery query);
 
-    /// <summary>
-    /// Purges all result entries from the underlying storage.
-    /// </summary>
+    /// <summary>Deletes all results.</summary>
     Task ClearAsync();
     
-    /// <summary>
-    /// Gets the total number of stored result entries.
-    /// </summary>
-    /// <returns>The total aggregate count.</returns>
+    /// <summary>Gets the number of stored results.</summary>
     Task<int> GetCountAsync();
 }

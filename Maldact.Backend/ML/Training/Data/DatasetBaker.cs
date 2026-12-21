@@ -4,27 +4,30 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Backend.ML.Training.Data;
 
-/// <summary>
-/// Orchestrates the optimized parallel processing, validation, and AOT-safe serialization of machine learning dataset targets.
-/// </summary>
+/// <summary>Preprocesses a raw dataset so that it can be used for training.</summary>
 public sealed class DatasetBaker
 {
+    /// <summary>File name of a raw dataset's manifest.</summary>
     public const string DefaultManifestName = "dataset.json";
+    /// <summary>File name of a preprocessed dataset's manifest.</summary>
     public const string BakedManifestName = "dataset.processed.json";
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
 
     /// <summary>
-    /// Discovers the manifest inside the source directory, bakes all streams in parallel using bounded runtime worker pools, 
-    /// and performs short-circuit fault management.
+    /// Runs every stream of a dataset through the preprocessing pipeline and writes the results with a new
+    /// manifest.
     /// </summary>
-    /// <param name="sourceDirectory">The directory path containing the raw dataset manifest and its associated binary streams.</param>
-    /// <param name="targetDirectory">The destination directory where the processed tensors and stamped manifest will be written.</param>
-    /// <param name="contract">The preprocessing contract containing the transformations to apply to the streams.</param>
-    /// <param name="maxDegreeOfParallelism">The maximum number of concurrent data streams to process simultaneously.</param>
-    /// <exception cref="ArgumentException">Thrown when input paths are invalid or empty.</exception>
-    /// <exception cref="FileNotFoundException">Thrown when the core manifest or targeted binary files are missing.</exception>
-    /// <exception cref="InvalidOperationException">Thrown when structural configuration preconditions are unfulfilled.</exception>
-    /// <exception cref="InvalidDataException">Thrown when structural validation steps detect corrupt or unaligned inputs.</exception>
+    /// <param name="sourceDirectory">Directory with the raw dataset and its <c>dataset.json</c>.</param>
+    /// <param name="targetDirectory">Directory to write to. Created if missing. Existing files are overwritten.</param>
+    /// <param name="contract">The preprocessing to apply. Stored in the new manifest.</param>
+    /// <param name="maxDegreeOfParallelism">Maximum number of streams to process at once, or -1 for no limit.</param>
+    /// <exception cref="ArgumentException">A directory is empty.</exception>
+    /// <exception cref="FileNotFoundException">The manifest or one of its streams does not exist.</exception>
+    /// <exception cref="InvalidOperationException">The contract has no input dimension.</exception>
+    /// <exception cref="InvalidDataException">The manifest is invalid.</exception>
+    /// <remarks>
+    /// The new manifest keeps the original sample rate and durations, even if the pipeline resamples.
+    /// </remarks>
     public async Task ProcessDatasetAsync(
         string sourceDirectory, 
         string targetDirectory, 
@@ -42,7 +45,6 @@ public sealed class DatasetBaker
             throw new FileNotFoundException($"Failed to locate the base dataset manifest layout: {manifestSourcePath}");
         }
 
-        // utilize source generated deserialization to eliminate reflection startup overhead
         string rawJson = await File.ReadAllTextAsync(manifestSourcePath);
         var manifest = JsonSerializer.Deserialize(rawJson, DatasetJsonContext.Default.DatasetManifest) 
             ?? throw new InvalidDataException($"Dataset manifest at '{manifestSourcePath}' resolved to an invalid null state.");
@@ -58,12 +60,11 @@ public sealed class DatasetBaker
         var parallelOptions = new ParallelOptions
         {
             MaxDegreeOfParallelism = maxDegreeOfParallelism,
-            CancellationToken = CancellationToken.None // bound context can pass structural signals if needed
+            CancellationToken = CancellationToken.None
         };
 
         var baker = new StreamBaker(() => (contract.BuildPipeline(), (float)manifest.GlobalSampleRateHz));
 
-        // execute bounded parallel processing without premature task heap flooding
         await Parallel.ForEachAsync(allStreams, parallelOptions, async (stream, cancellationToken) =>
         {
             string rawPath = Path.Combine(sourceDirectory, stream.FileName);
@@ -81,7 +82,6 @@ public sealed class DatasetBaker
         var stampedManifest = manifest with { Preprocessing = contract };
         string manifestTargetPath = Path.Combine(targetDirectory, BakedManifestName);
 
-        // serialize using static pre-compiled context structures
         string serializedManifest = JsonSerializer.Serialize(stampedManifest, DatasetJsonContext.Default.DatasetManifest);
         await File.WriteAllTextAsync(manifestTargetPath, serializedManifest);
     }

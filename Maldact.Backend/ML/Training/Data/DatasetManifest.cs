@@ -6,9 +6,7 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Training.Data;
 
-/// <summary>
-/// Provides high-performance, compile-time generated JSON serialization metadata for dataset configurations.
-/// </summary>
+/// <summary>Source-generated JSON metadata for dataset manifests.</summary>
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UseStringEnumConverter = true,
@@ -19,30 +17,21 @@ namespace Maldact.Backend.ML.Training.Data;
 [JsonSerializable(typeof(EventManifest))]
 internal partial class DatasetJsonContext : JsonSerializerContext;
 
-/// <summary>
-/// Represents a serialized ground truth event within a specific data stream.
-/// </summary>
+/// <summary>A labeled event in a stream.</summary>
 public record EventManifest
 {
-    /// <summary>
-    /// The string label of the classification class.
-    /// </summary>
+    /// <summary>Name of the event's class. Stored as <c>class</c> in JSON.</summary>
     [JsonPropertyName("class")]
     public required string ClassLabel { get; init; }
     
-    /// <summary>
-    /// The starting timestamp of the event in milliseconds.
-    /// </summary>
+    /// <summary>Start of the event, in milliseconds from the start of the stream.</summary>
     public required double StartMs { get; init; }
     
-    /// <summary>
-    /// The ending timestamp of the event in milliseconds.
-    /// </summary>
+    /// <summary>End of the event, in milliseconds from the start of the stream.</summary>
     public required double EndMs { get; init; }
 
-    /// <summary>
-    /// Validates the temporal logic of the event boundaries.
-    /// </summary>
+    /// <summary>Checks that the event starts before it ends.</summary>
+    /// <exception cref="InvalidDataException">The event does not start before it ends.</exception>
     public void Validate()
     {
         if (StartMs >= EndMs) 
@@ -50,9 +39,9 @@ public record EventManifest
                 $"Event '{ClassLabel}' has invalid timestamps: Start ({StartMs}) >= End ({EndMs}).");
     }
     
-    /// <summary>
-    /// Converts this serialized manifest object into an active ML domain event using an O(1) class dictionary.
-    /// </summary>
+    /// <summary>Converts the event for use in training.</summary>
+    /// <param name="classLookup">The model's classes by name.</param>
+    /// <exception cref="InvalidDataException">The event's class is unknown.</exception>
     public AbsoluteEvent ToAbsoluteEvent(IReadOnlyDictionary<string, ClassificationClass> classLookup)
     {
         if (!classLookup.TryGetValue(ClassLabel, out var mappedClass))
@@ -70,29 +59,25 @@ public record EventManifest
     }
 }
 
-/// <summary>
-/// Represents a single continuous recording file and its associated ground truth events.
-/// </summary>
+/// <summary>A recording in the dataset and its labeled events.</summary>
 public record StreamManifest
 {
     /// <summary>
-    /// The local filename of the binary data stream.
+    /// Path of the recording, relative to the dataset directory. The file holds little-endian 32-bit floats, one
+    /// frame after another.
     /// </summary>
     public required string FileName { get; init; }
     
-    /// <summary>
-    /// The total temporal duration of the recording in milliseconds.
-    /// </summary>
+    /// <summary>Length of the recording, in milliseconds.</summary>
     public required double DurationMs { get; init; }
     
-    /// <summary>
-    /// The list of labeled events that occur within this stream.
-    /// </summary>
+    /// <summary>The labeled events.</summary>
     public List<EventManifest> Events { get; init; } = new();
 
-    /// <summary>
-    /// Validates that the referenced file exists and that all events fit within the stream's duration.
-    /// </summary>
+    /// <summary>Checks that the file exists and that no event is invalid or ends after the recording.</summary>
+    /// <param name="datasetDirectory">The directory that contains the recording.</param>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="InvalidDataException">An event is invalid or ends after the recording.</exception>
     public void Validate(string datasetDirectory)
     {
         string fullPath = Path.Combine(datasetDirectory, FileName);
@@ -111,48 +96,37 @@ public record StreamManifest
 }
 
 /// <summary>
-/// The root configuration file defining an entire machine learning dataset, its files, and its preprocessing requirements.
+/// Describes a dataset: its recordings, labels and, once preprocessed, the preprocessing it went through.
 /// </summary>
 public record DatasetManifest
 {
-    /// <summary>
-    /// The display name of the dataset.
-    /// </summary>
+    /// <summary>Human-readable name of the dataset.</summary>
     public required string DatasetName { get; init; }
     
-    /// <summary>
-    /// The base sampling frequency of the raw binary streams.
-    /// </summary>
+    /// <summary>Sample rate shared by all recordings, in Hz.</summary>
     public required double GlobalSampleRateHz { get; init; }
     
-    /// <summary>
-    /// The streams dedicated to training the model.
-    /// </summary>
+    /// <summary>Recordings to train on.</summary>
     public List<StreamManifest> TrainingStreams { get; init; } = [];
     
-    /// <summary>
-    /// The streams dedicated to evaluating model generalization.
-    /// </summary>
+    /// <summary>Recordings to validate on and to tune the consolidator with.</summary>
     public List<StreamManifest> CrossValidationStreams { get; init; } = [];
     
-    /// <summary>
-    /// The complete set of classes the model will be trained to recognize.
-    /// </summary>
+    /// <summary>Names of all classes. Their order defines the order of the model's outputs.</summary>
     public required string[] Classes { get; init; }
     
-    /// <summary>
-    /// The data signal processing pipeline applied before tensor formatting.
-    /// </summary>
+    /// <summary>The preprocessing that was applied, or <see langword="null"/> for a raw dataset.</summary>
     public PreprocessingContract? Preprocessing { get; init; }
     
-    /// <summary>
-    /// Indicates whether the dataset has a valid preprocessing pipeline configured.
-    /// </summary>
+    /// <summary>Whether the dataset has been preprocessed.</summary>
     public bool TrainingReady => Preprocessing is not null;
     
-    /// <summary>
-    /// Fully validates the dataset's file paths, temporal boundaries, and preprocessing contract.
-    /// </summary>
+    /// <summary>Checks the sample rate, all recordings, and the preprocessing contract if there is one.</summary>
+    /// <param name="datasetDirectory">The directory that contains the dataset.</param>
+    /// <exception cref="FileNotFoundException">A recording does not exist.</exception>
+    /// <exception cref="InvalidDataException">
+    /// The manifest is inconsistent, or has no training or no cross-validation recordings.
+    /// </exception>
     public void Validate(string datasetDirectory)
     {
         if (GlobalSampleRateHz <= 0) 
@@ -174,7 +148,6 @@ public record DatasetManifest
             stream.Validate(datasetDirectory);
         }
         
-        // validate contract if present (stream ready manifest)
         if (Preprocessing is not null)
         {
             var validationContext = new ValidationContext(Preprocessing);

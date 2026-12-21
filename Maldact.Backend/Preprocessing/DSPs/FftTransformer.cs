@@ -7,33 +7,35 @@ using MathNet.Numerics.IntegralTransforms;
 
 namespace Maldact.Backend.Preprocessing.DSPs;
 
-/// <summary>
-/// Applies a rolling Fast Fourier Transform (FFT) over a sliding window of time-series data.
-/// Extracts frequency magnitudes and optionally phase data for downstream processing.
-/// </summary>
+/// <summary>Replaces each timestep with the frequency spectrum of the window that ends there.</summary>
+/// <remarks>
+/// For each input feature, the output holds the magnitudes of the lowest frequency bins, followed by their phases
+/// if enabled. Timesteps before the first full window are filled with zeros.
+/// </remarks>
 public class FftTransformer : IDataPreprocessor
 {
+    /// <inheritdoc />
     public int InputDimension { get; }
+    /// <inheritdoc />
     public int OutputDimension { get; }
 
     private readonly int _windowSize;
     private readonly int _frequenciesToKeep;
     private readonly bool _includePhase;
     
-    // State arrays allocated exactly once during construction to prevent GC thrashing
     private readonly float[][] _featureBuffers;
     private readonly Complex32[] _reusableFftBuffer; 
     
     private int _bufferPosition;
     private int _bufferCount;
 
-    /// <summary>
-    /// Initializes a new instance of the FftTransformer.
-    /// </summary>
-    /// <param name="inputDimension">The number of features in the input stream.</param>
-    /// <param name="windowSize">The size of the sliding window for the FFT.</param>
-    /// <param name="frequenciesToKeep">The number of low-end frequency bins to retain.</param>
-    /// <param name="includePhase">Whether to include phase angles alongside magnitudes.</param>
+    /// <summary>Creates a transformer.</summary>
+    /// <param name="inputDimension">Number of features per timestep.</param>
+    /// <param name="windowSize">Window length, in timesteps.</param>
+    /// <param name="frequenciesToKeep">
+    /// Number of frequency bins to keep, starting from 0 Hz. Must not exceed <paramref name="windowSize"/>.
+    /// </param>
+    /// <param name="includePhase">Whether to output phases, in radians, in addition to magnitudes.</param>
     public FftTransformer(int inputDimension, int windowSize, int frequenciesToKeep, bool includePhase)
     {
         _windowSize = windowSize;
@@ -52,11 +54,7 @@ public class FftTransformer : IDataPreprocessor
         }
     }
 
-    /// <summary>
-    /// Processes a chunk of data via pooled memory, applying a sliding window FFT to each timestep.
-    /// Yields zeros until the sliding window is full.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -65,7 +63,6 @@ public class FftTransformer : IDataPreprocessor
         int timeSteps = input.Length / InputDimension;
         Span<float> output = chunk.AdvancePreprocessingStep(timeSteps * OutputDimension);
         
-        // Ensure zeros are returned for unfilled window frames
         output.Clear(); 
 
         int outFeaturesPerInput = _frequenciesToKeep * (_includePhase ? 2 : 1);
@@ -75,7 +72,6 @@ public class FftTransformer : IDataPreprocessor
             int inOffset = t * InputDimension;
             int outOffsetTime = t * OutputDimension;
 
-            // push new values into circular buffer
             for (int f = 0; f < InputDimension; f++)
             {
                 _featureBuffers[f][_bufferPosition] = input[inOffset + f];
@@ -83,7 +79,6 @@ public class FftTransformer : IDataPreprocessor
 
             _bufferCount = Math.Min(_bufferCount + 1, _windowSize);
 
-            // only compute fft if buffer is completely full
             if (_bufferCount == _windowSize)
             {
                 for (int f = 0; f < InputDimension; f++)

@@ -32,13 +32,9 @@ public sealed class ServerLifecycleIntegrationTests : IntegrationTestBase
         };
     }
 
-    /// <summary>
-    /// Validates the server startup sequence, background task allocation, and deterministic cancellation teardown.
-    /// </summary>
     [Fact]
     public async Task ServerStartCommand_BootSequence_StartsAndStopsGracefully()
     {
-        // provision index requirements
         string serverConfigPath = WriteConfigFile("serverConfig.json", _sampleServerConfig);
         await App.RunAsync(new[] { "config", "set", "server-configuration", serverConfigPath });
         
@@ -52,7 +48,7 @@ public sealed class ServerLifecycleIntegrationTests : IntegrationTestBase
 
         using var cts = new CancellationTokenSource();
         
-        // schedules an automatic cancellation signal to trip the interactive CLI loop
+        // stops the dashboard loop, which otherwise waits for a key
         cts.CancelAfter(TimeSpan.FromMilliseconds(800));
 
         try
@@ -62,10 +58,8 @@ public sealed class ServerLifecycleIntegrationTests : IntegrationTestBase
             
             int exitCode = await App.RunAsync(new[] { "server", "start", "0", "0", "mock-artifact.zip" }, cts.Token);
 
-            // verify successful shutdown resolution
             exitCode.Should().Be(0, "server should return a successful exit code upon graceful shutdown");
 
-            // cross-verify dual-channel routing allocations
             this.Out.Output.Should().Contain("Server running", "stdout should emit live data streams");
             this.Out.Output.Should().Contain("Server stopped safely.");
             
@@ -74,7 +68,6 @@ public sealed class ServerLifecycleIntegrationTests : IntegrationTestBase
         }
         finally
         {
-            // purge global state to maintain xUnit pipeline isolation
             ServerStartCommand.ArtifactOverride = null;
         }
     }

@@ -5,13 +5,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
-/// <summary>
-/// Settings specialized for Server Configuration updates.
-/// </summary>
+/// <summary>Arguments of <c>config set server-configuration</c>.</summary>
 public sealed class ConfigSetServerConfigurationSettings : SetSettings;
 
 /// <summary>
-/// Assigns, validates or purges the indexed configuration file.
+/// The <c>config set server-configuration</c> command: registers a server configuration for later commands.
 /// </summary>
 public sealed class ConfigSetServerConfigurationCommand : BaseConfigSetCommand<ConfigSetServerConfigurationSettings, ServerConfiguration>
 {

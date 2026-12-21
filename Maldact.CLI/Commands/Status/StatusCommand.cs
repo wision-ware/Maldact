@@ -12,15 +12,14 @@ using Spectre.Console.Rendering;
 
 namespace Maldact.CLI.Commands.Status;
 
-/// <summary>
-/// Defines command-line options and execution arguments for index overview requests.
-/// </summary>
+/// <summary>Arguments of <c>status</c>.</summary>
 public sealed class StatusSettings : GlobalCommandSettings
 {
 }
 
 /// <summary>
-/// Compiles local asset mappings, network routing contexts, and live server diagnostics into a unified matrix view.
+/// The <c>status</c> command: shows the registered configuration files, the saved connection, and the server's
+/// metrics if it can be reached.
 /// </summary>
 public sealed class StatusCommand : AsyncCommand<StatusSettings>
 {
@@ -34,7 +33,6 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
 
         var masterLayoutGrid = new Grid().AddColumns(2).Expand();
 
-        // 1. Build local workspace status view
         var configTable = new Table().NoBorder().HideHeaders().AddColumns("", "").Expand();
         if (configIndex == null)
         {
@@ -48,7 +46,6 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
             AddAssetDiagnosticRow<ModelSpecification>(configTable, "Model Specification", configIndex.ModelSpecificationPath);
         }
 
-        // 2. Process and build the network connection and server diagnostics view
         var networkTable = new Table().NoBorder().HideHeaders().AddColumns("", "").Expand();
         IRenderable? remoteTelemetryWidget = null;
 
@@ -67,7 +64,6 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
 
             using var timeoutCts = new CancellationTokenSource(ProbeTimeout);
 
-            // wrap connection and status verification loops into an isolated pipeline check
             try
             {
                 await using var client = await MaldactClient.ConnectAsync(connectionIndex, timeoutCts.Token);
@@ -76,7 +72,6 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
                 var response = await client.SendControlCommandAsync(new StatusServerCommand(), timeoutCts.Token);
                 string rawJsonPayload = (response.Payload ?? "{}").ToString();
 
-                // leverage compile-time optimized layout engines directly
                 ServerDiagnosticMetrics metrics = DiagnosticMetricsSerializer.DeserializeFromString(rawJsonPayload);
                 remoteTelemetryWidget = metrics.RenderDashboard();
             }
@@ -107,7 +102,6 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
 
         Terminal.Out.Write(mainContainer);
 
-        // if a remote server handshake completes successfully, append its telemetry metrics layout view below the main frame
         if (remoteTelemetryWidget != null)
         {
             Terminal.Out.WriteLine();

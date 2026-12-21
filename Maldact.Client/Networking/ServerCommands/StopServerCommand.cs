@@ -1,6 +1,4 @@
 namespace Maldact.Client.Networking.ServerCommands;
 
-/// <summary>
-/// Issues an administrative command to gracefully terminate the server runtime.
-/// </summary>
+/// <summary>Stops the server. Requires an admin key.</summary>
 public sealed class StopServerCommand() : ServerCommand("stop");

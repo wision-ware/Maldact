@@ -7,9 +7,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Consolidation;
 
-/// <summary>
-/// Implements standard arithmetic summation for discrete sliding windows.
-/// </summary>
+/// <summary>Scores a window by the sum of its probabilities.</summary>
 public struct SlidingWindowScorer : IWindowScorer
 {
     private float _accumulator;
@@ -23,7 +21,8 @@ public struct SlidingWindowScorer : IWindowScorer
 }
 
 /// <summary>
-/// Aggregates frame predictions into events using a sliding temporal window and density-based hysteresis bounds.
+/// Starts an event when the average probability over a sliding window reaches one threshold, and ends it when the
+/// average falls to a lower one.
 /// </summary>
 public class SlidingWindowHysteresisResultConsolidator : ITunableResultConsolidator
 {
@@ -35,15 +34,13 @@ public class SlidingWindowHysteresisResultConsolidator : ITunableResultConsolida
     private readonly TimeSpan _windowDuration;
     private readonly ClassificationClass[] _classes;
 
-    /// <summary>
-    /// Initializes a new instance of the sliding window hysteresis consolidator.
-    /// </summary>
-    /// <param name="sampleRateHz">The sampling frequency of the incoming prediction frames.</param>
-    /// <param name="sessionStartTime">The chronological start point of the data stream.</param>
-    /// <param name="windowDuration">The chronological length of the trailing window to monitor.</param>
-    /// <param name="classes">The array of target classes mapped to the inference output indices.</param>
-    /// <param name="activationDensity">The required density of positive frames in the window to activate an event.</param>
-    /// <param name="deactivationDensity">The density threshold at which an active event closes.</param>
+    /// <summary>Creates a consolidator for one stream.</summary>
+    /// <param name="sampleRateHz">Rate of the prediction frames, in Hz.</param>
+    /// <param name="sessionStartTime">Time of the stream's first frame.</param>
+    /// <param name="windowDuration">Length of the window.</param>
+    /// <param name="classes">The classes, in the order of the model's outputs.</param>
+    /// <param name="activationDensity">Average probability at or above which an event starts.</param>
+    /// <param name="deactivationDensity">Average probability at or below which an event ends.</param>
     public SlidingWindowHysteresisResultConsolidator(
         double sampleRateHz,
         StreamTime sessionStartTime,
@@ -67,20 +64,14 @@ public class SlidingWindowHysteresisResultConsolidator : ITunableResultConsolida
             activationThreshold, deactivationThreshold, new SlidingWindowScorer());
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of inference predictions via the sliding window engine using pooled memory.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier in the Inferred state.</param>
+    /// <inheritdoc />
     public void Consolidate(PipelineChunk chunk)
     {
         var results = _engine.Consolidate(chunk.CurrentData);
         chunk.TransitionToConsolidated(results);
     }
 
-    /// <summary>
-    /// Retrieves the DTO representing the active configuration of the sliding window consolidator.
-    /// </summary>
-    /// <returns>The populated sliding window configuration object.</returns>
+    /// <inheritdoc />
     public ConsolidatorConfiguration GetConsolidatorConfiguration() => new SlidingWindowConfiguration
     {
         WindowDuration = _windowDuration,

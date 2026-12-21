@@ -7,12 +7,10 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.ServerTests.StreamingTests;
 
-/// <summary>
-/// Verifies the thread-safety, zero-allocation byte decoding, and termination boundaries of the streaming ingestion pipeline.
-/// </summary>
+/// <summary>Tests <see cref="StreamingReceiver"/>.</summary>
 public class StreamingReceiverTests
 {
-    private const int ReceiverChunkSize = 64; // hardcoded in the receiver
+    private const int ReceiverChunkSize = 64; // must match StreamingReceiver.ChunkSize
     private const int MockInputDimension = 10;
     
     [Fact]
@@ -34,13 +32,13 @@ public class StreamingReceiverTests
     {
         // arrange
         using var tcs = new CancellationTokenSource();
-        using var stream = new HangingStream(); // explicitly hangs to keep the lock active
+        using var stream = new HangingStream();
         var receiver = new StreamingReceiver(stream, new StubInferenceEngine(), new StubResultRepository());
 
-        // act: fire without awaiting to lock the state on the hanging stream
+        // act: the first call keeps running, because the stream never returns data
         var backgroundTask = receiver.RunAsync(tcs.Token);
 
-        // assert: immediate secondary invocation must violently fail
+        // assert: a second call is rejected
         await FluentActions.Invoking(() => receiver.RunAsync(CancellationToken.None))
             .Should().ThrowAsync<InvalidOperationException>()
             .WithMessage("*Only one stream allowed*");
@@ -48,7 +46,6 @@ public class StreamingReceiverTests
         // cleanup
         await tcs.CancelAsync();
         
-        // suppress the task cancellation exception for test clean up
         try { await backgroundTask; } catch (OperationCanceledException) { }
     }
     
@@ -90,27 +87,23 @@ public class StreamingReceiverTests
         // The chunk should be exactly size: Frames * Features
         decodedChunk.Length.Should().Be(ReceiverChunkSize * MockInputDimension);
         
-        // verify specific deterministic indices survived the direct unmanaged BlockCopy
         decodedChunk[0].Should().Be(1.0f); // frame 0, feature 0 -> index 0
         
         // frame 1, feature 5 -> index (1 * 10) + 5 = 15
         decodedChunk[(1 * MockInputDimension) + 5].Should().Be(16.0f); 
     }
     
-    /// <summary>
-    /// Generates a perfectly sized byte array packed with predictable float values for memory verification.
-    /// </summary>
+    /// <summary>Creates one chunk of frames in which every value is different.</summary>
     private static byte[] GenerateDeterministicChunk()
     {
         var buffer = new byte[ReceiverChunkSize * MockInputDimension * sizeof(float)];
         
-        // simulate the client encoding float features
         for (int frame = 0; frame < ReceiverChunkSize; frame++)
         {
             for (int feature = 0; feature < MockInputDimension; feature++)
             {
-                // unique float per feature slot shifted by 1 so 0 index doesn't yield 0
-                // (e.g., frame 1 feature 5 = 10 + 5 + 1 = 16.0f)
+                // every value is different and none is 0
+                // (for example, frame 1, feature 5 = 10 + 5 + 1 = 16)
                 float value = (frame * 10) + feature + 1.0f;
                 var bytes = BitConverter.GetBytes(value);
                 
@@ -122,10 +115,7 @@ public class StreamingReceiverTests
         return buffer;
     }
 
-    /// <summary>
-    /// A localized stream stub that simulates a hanging network socket by infinitely awaiting reads 
-    /// until a cancellation token triggers.
-    /// </summary>
+    /// <summary>A stream whose reads wait until they are cancelled.</summary>
     private class HangingStream : MemoryStream
     {
         public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
@@ -141,24 +131,19 @@ public class StreamingReceiverTests
         }
     }
 
-    /// <summary>
-    /// Lightweight interception stub bypassing heavy ML library dependencies.
-    /// Updated to support zero-allocation PipelineChunk architecture.
-    /// </summary>
+    /// <summary>Records the chunks it receives and returns one result for each.</summary>
     private class StubInferenceEngine : IInferenceEngine
     {
         public int InputDimension => MockInputDimension;
         
-        // Flat array captures since the pipeline chunk flattens dimensionality
         public List<float[]> CapturedChunks { get; } = new();
 
         public Task<ResultEntry[]> ClassifyAsync(PipelineChunk chunk, CancellationToken ct = default)
         {
-            // CRITICAL: We must copy the data to the managed heap here because the chunk's 
-            // internal array will be immediately returned to the ArrayPool when this method exits.
+            // copy the data, because the chunk's buffer is reused after disposal
             CapturedChunks.Add(chunk.CurrentData.ToArray());
             
-            // yield a dummy result to trigger the repository save branch
+            // one result, so that the receiver saves something
             var mockEntry = new ResultEntry(
                 new ClassificationClass("Test"), 
                 new StreamTime(TimeSpan.Zero), 
@@ -173,9 +158,6 @@ public class StreamingReceiverTests
         public void Dispose() { }
     }
 
-    /// <summary>
-    /// Localized trace stub to verify persistence routing.
-    /// </summary>
     private class StubResultRepository : IResultRepository
     {
         public List<ResultEntry[]> SavedBatches { get; } = new();
@@ -186,7 +168,7 @@ public class StreamingReceiverTests
             return Task.CompletedTask;
         }
 
-        // bypass all other interface methods (not invoked by the ingestion loop)
+        // not used by the receiver
         public Task<ResultEntry[]> GetAsync(string[] resultIds) => throw new NotImplementedException();
         public Task<ResultEntry?> GetLatestAsync() => throw new NotImplementedException();
         public Task DeleteAsync(string[] resultIds) => throw new NotImplementedException();

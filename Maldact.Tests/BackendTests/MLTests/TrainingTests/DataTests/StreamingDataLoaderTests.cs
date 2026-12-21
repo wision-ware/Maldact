@@ -75,7 +75,7 @@ public class StreamingDataLoaderTests
         
         _mockDataLoader.Setup(x => x.GetSequentialWindows(_windowDuration, _stride)).Returns(validationStream);
         
-        // capture list size immediately to avoid evaluating cleared reference later
+        // read the size now, because the loader reuses the list
         var capturedSizes = new List<int>();
         _mockFormatter.Setup(x => x.Format(It.IsAny<IReadOnlyList<RawTrainingWindow>>()))
             .Callback<IReadOnlyList<RawTrainingWindow>>(list => capturedSizes.Add(list.Count))

@@ -3,7 +3,8 @@ using Maldact.Core.ML.Consolidation.Tuning;
 namespace Maldact.Backend.ML.Consolidation.Tuning.Optimizers;
 
 /// <summary>
-/// A composite strategy that multiplexes hyperparameter configurations across multiple optimizers sequentially.
+/// Alternates between several optimizers, taking one candidate from each in turn. Each optimizer sees only the
+/// scores of its own candidates.
 /// </summary>
 public class SequentialCompositeOptimizer : IConsolidatorOptimizer
 {
@@ -14,17 +15,13 @@ public class SequentialCompositeOptimizer : IConsolidatorOptimizer
     private int _previousIndex;
     private bool _isExhausted;
 
-    /// <summary>
-    /// Initializes a new instance of the sequential composite optimizer.
-    /// </summary>
-    /// <param name="optimizers">The sequence of underlying optimizers to poll in a round-robin sequence.</param>
-    /// <exception cref="ArgumentException">Thrown if the provided optimizer sequence is empty.</exception>
-    /// <exception cref="ArgumentNullException">Thrown if provided optimizer sequence is null</exception>
+    /// <summary>Creates a composite optimizer.</summary>
+    /// <param name="optimizers">The optimizers to alternate between.</param>
+    /// <exception cref="ArgumentException">The list is empty.</exception>
     public SequentialCompositeOptimizer(IList<IConsolidatorOptimizer> optimizers)
     {
         ArgumentNullException.ThrowIfNull(optimizers);
         
-        // defensive copy to prevent external array mutations
         _optimizers = optimizers.ToArray();
         
         if (_optimizers.Length == 0)
@@ -32,7 +29,7 @@ public class SequentialCompositeOptimizer : IConsolidatorOptimizer
 
         _scoreTracker = new float?[_optimizers.Length];
         
-        // offset to the tail so the initial increment maps to index 0
+        // start at the end, so that the first candidate comes from index 0
         _previousIndex = _optimizers.Length - 1;
     }
 
@@ -41,7 +38,7 @@ public class SequentialCompositeOptimizer : IConsolidatorOptimizer
     {
         if (_isExhausted) return null;
         
-        // route the latest evaluation score to the state of the optimizer that yielded it
+        // the score belongs to the optimizer that proposed the previous candidate
         _scoreTracker[_previousIndex] = previousScore;
         
         ITunableResultConsolidator? candidate = null;

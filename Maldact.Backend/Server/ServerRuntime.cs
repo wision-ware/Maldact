@@ -15,14 +15,16 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Backend.Server;
 
-/// <summary>
-/// Orchestrates the primary server lifecycle, secure client connections, control protocol routing, and telemetry reporting.
-/// </summary>
+/// <summary>Runs the server: accepts control connections, manages streams, and reports metrics.</summary>
 public sealed class ServerRuntime
 {
+    /// <summary>
+    /// Whether the server is shutting down, either on a client's request or because the token passed to
+    /// <see cref="RunAsync"/> was cancelled.
+    /// </summary>
     public bool IsRemotelyKilled => _runtimeCts?.IsCancellationRequested == true;
     
-    private const int MaxCommandLengthBytes = 8192; // 8KB sanity limit for control commands
+    private const int MaxCommandLengthBytes = 8192;
 
     private readonly CommandRouter _router = new();
     private readonly StreamingManager _streamingManager;
@@ -35,10 +37,15 @@ public sealed class ServerRuntime
     
     private ServerDiagnosticMetrics? _currentDiagnostics;
     
-    /// <summary>
-    /// Initializes a new instance of the ServerRuntime.
-    /// </summary>
-    /// <exception cref="ArgumentNullException">Thrown if any required dependency is missing.</exception>
+    /// <summary>Creates a server.</summary>
+    /// <param name="controlTcpListener">Listens for control connections. Started by <see cref="RunAsync"/>.</param>
+    /// <param name="streamingTcpListener">
+    /// Listens for data connections. Must already be bound, because its port is read here.
+    /// </param>
+    /// <param name="certificate">TLS certificate for both listeners. Not disposed by the server.</param>
+    /// <param name="authenticator">Checks access keys.</param>
+    /// <param name="inferenceEngineFactory">Creates an inference engine for each stream.</param>
+    /// <param name="resultRepositoryFactory">Creates a result repository for each stream.</param>
     public ServerRuntime(
         TcpListener controlTcpListener,
         TcpListener streamingTcpListener,
@@ -58,15 +65,13 @@ public sealed class ServerRuntime
             _certificate);
     }
 
-    /// <summary>
-    /// Starts the server listeners, background managers, and primary accept loop.
-    /// </summary>
-    /// <param name="cancellationToken">The host cancellation token.</param>
-    /// <param name="progress">An optional provider for live telemetry updates.</param>
-    /// <exception cref="InvalidOperationException">Thrown if attempted to be called the second time.</exception>
+    /// <summary>Runs the server until it is stopped. Can be called only once.</summary>
+    /// <param name="cancellationToken">Stops the server.</param>
+    /// <param name="progress">Receives metrics about twice per second.</param>
+    /// <exception cref="InvalidOperationException">The server has been started before.</exception>
     public async Task RunAsync(CancellationToken cancellationToken = default, IProgress<ServerDiagnosticMetrics>? progress = null)
     {
-        // establish a unified global CTS so admin stop commands successfully terminate the accept loop
+        // also cancelled when an admin stops the server
         var newCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         
         if (Interlocked.CompareExchange(ref _runtimeCts, newCts, null) != null)
@@ -88,7 +93,6 @@ public sealed class ServerRuntime
                 {
                     var client = await _controlTcpListener.AcceptTcpClientAsync(_runtimeCts.Token);
                     
-                    // fire and forget safely routed behind a global error trap
                     _ = HandleClientSafeAsync(client, _runtimeCts);
                 }
                 catch (OperationCanceledException)
@@ -97,7 +101,7 @@ public sealed class ServerRuntime
                 }
                 catch (Exception)
                 {
-                    // swallow transient accept failures (e.g., rapid connect/disconnect from port scanners)
+                    // keep accepting other clients
                 }
             }
         }
@@ -105,7 +109,6 @@ public sealed class ServerRuntime
         {
             _controlTcpListener.Stop();
             
-            // force teardown of background systems if not already cancelled
             if (!_runtimeCts.IsCancellationRequested)
             {
                 await _runtimeCts.CancelAsync();
@@ -115,9 +118,7 @@ public sealed class ServerRuntime
         }
     }
 
-    /// <summary>
-    /// Wraps the client handler in a global try/catch to prevent isolated connection faults from crashing the server process.
-    /// </summary>
+    /// <summary>Serves a control connection. Errors only close that connection.</summary>
     private async Task HandleClientSafeAsync(TcpClient client, CancellationTokenSource globalCts)
     {
         using var _ = client;
@@ -127,11 +128,11 @@ public sealed class ServerRuntime
         }
         catch (OperationCanceledException)
         {
-            // ignore deliberate shutdown
+            // the server is shutting down
         }
         catch (Exception)
         {
-            // gracefully close connection on TLS failure or protocol violation
+            // failed TLS handshake or invalid input, so just close the connection
         }
     }
 
@@ -152,21 +153,20 @@ public sealed class ServerRuntime
             TryGetStreamingSlot,
             TryBookSlot,
             () => _currentDiagnostics,
-            globalCts // passes the true server-wide token source
+            globalCts
         );
 
-        var buffer = new byte[1024]; // increased buffer for standard throughput
+        var buffer = new byte[1024];
         var messageBuilder = new StringBuilder();
 
         while (!globalCts.Token.IsCancellationRequested)
         {
             int bytesRead = await sslStream.ReadAsync(buffer, globalCts.Token);
-            if (bytesRead == 0) break; // client disconnected gracefully
+            if (bytesRead == 0) break;
 
             string dataRead = Encoding.UTF8.GetString(buffer, 0, bytesRead);
             messageBuilder.Append(dataRead);
 
-            // enforce max payload size to prevent OOM DOS attacks
             if (messageBuilder.Length > MaxCommandLengthBytes)
             {
                 throw new InvalidOperationException("Client exceeded maximum command payload size.");
@@ -235,7 +235,7 @@ public sealed class ServerRuntime
                     if (slot.RemoteEndpoint is null) continue;
 
                     sessionDiagnostics.Add(new StreamDiagnostic(
-                        SessionPassId: slotPair.Key.Id.ToString(), // assumes SessionId structure
+                        SessionPassId: slotPair.Key.Id.ToString(),
                         RemoteEndpoint: slot.RemoteEndpoint,
                         State: slot.State,
                         CachedResults: cachedCount,
@@ -262,7 +262,7 @@ public sealed class ServerRuntime
         }
         catch (OperationCanceledException)
         {
-            // gracefully exit loop
+            // the server is shutting down
         }
     }
 }

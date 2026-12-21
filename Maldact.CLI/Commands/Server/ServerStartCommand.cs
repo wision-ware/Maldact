@@ -25,37 +25,37 @@ namespace Maldact.CLI.Commands.Server;
 using Spectre.Console.Cli;
 using System.ComponentModel;
 
-/// <summary>
-/// Defines the command-line arguments and configuration paths required to initialize the server runtime securely.
-/// </summary>
+/// <summary>Arguments of <c>server start</c>.</summary>
 public sealed class ServerStartSettings : GlobalCommandSettings
 {
-    /// <summary>Initializes the port bound to the persistent server control channel.</summary>
+    /// <summary>Port for control connections.</summary>
     [CommandArgument(0, "[controlPort]")]
     [Description("Port to bind the server control to")]
     public int ControlPort { get; init; }
     
-    /// <summary>Initializes the port allocated for incoming telemetry data streams.</summary>
+    /// <summary>Port for data connections.</summary>
     [CommandArgument(1, "[streamingPort]")]
     [Description("Port for data streaming")]
     public int StreamingPort { get; init; }
 
-    /// <summary>Initializes the absolute filesystem path pointing to the deployment artifact zip file.</summary>
+    /// <summary>The deployment artifact to serve.</summary>
     [CommandArgument(2, "[deploymentArtifactZip]")]
     [Description("Path to deployment artifact zip file")]
     public string ArtifactPath { get; init; } = string.Empty;
     
-    /// <summary>Initializes the optional path to an overriding server configuration file.</summary>
+    /// <summary>Server configuration to use instead of the registered one.</summary>
     [CommandOption("--config <serverConfig>")]
     [Description("Path to server config file")]
     public string? ConfigPath { get; init; }
 }
 
 /// <summary>
-/// Orchestrates server initialization steps, visual bootstrapping, and diagnostic dashboard rendering.
+/// The <c>server start</c> command: serves a deployment artifact and shows a live dashboard until stopped.
 /// </summary>
+/// <remarks>The server listens on the loopback interface only.</remarks>
 public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
 {
+    /// <summary>Replaces the artifact loaded from disk. For tests.</summary>
     internal static DeploymentArtifact? ArtifactOverride = null;
     
     /// <inheritdoc />
@@ -106,7 +106,7 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
                     resultRepositoryFactory: () => new InMemoryResultRepository()
                 );
                 
-                await Task.Delay(200); // clear visual transition pacing
+                await Task.Delay(200);
             });
         
         using var serverCancellation = new CancellationTokenSource();
@@ -180,7 +180,6 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
             }
             catch (OperationCanceledException)
             {
-                // expected future teardown sequence
             }
 
             Terminal.Out.MarkupLine("[bold green]Server stopped safely.[/]");

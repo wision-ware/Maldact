@@ -4,11 +4,10 @@ using Maldact.Client.Networking;
 namespace Maldact.Client.Indexing;
 
 /// <summary>
-/// Safely manages the persistent local storage of the active network connection state.
+/// Stores the current server connection in <c>connection.json</c>. The access key is saved in plain text.
 /// </summary>
 public static class GlobalConnectionStateIndexManager
 {
-    // explicitly enforces case-insensitive mapping to prevent silent null mappings on custom DTOs
     private static readonly JsonSerializerOptions Options = new() 
     { 
         WriteIndented = true,
@@ -17,10 +16,8 @@ public static class GlobalConnectionStateIndexManager
     
     private static string StateFilePath => Path.Combine(IndexingInvariantManager.GetConfigDirectory(), "connection.json");
 
-    /// <summary>
-    /// Reads the current connection routing state from disk.
-    /// </summary>
-    /// <returns>The deserialized connection state, or null if it does not exist.</returns>
+    /// <summary>Loads the saved connection.</summary>
+    /// <returns>The connection, or <see langword="null"/> if there is none or the file is malformed.</returns>
     public static ConnectionStateIndex? GetCurrentState()
     {
         if (!File.Exists(StateFilePath)) return null;
@@ -36,10 +33,8 @@ public static class GlobalConnectionStateIndexManager
         }
     }
 
-    /// <summary>
-    /// Overwrites the current network connection index state safely. Passing null purges the state.
-    /// </summary>
-    /// <param name="state">The new connection state to serialize.</param>
+    /// <summary>Replaces the saved connection.</summary>
+    /// <param name="state">The new connection, or <see langword="null"/> to delete it.</param>
     public static void SetNewState(ConnectionStateIndex? state)
     {
         if (state == null)
@@ -54,9 +49,7 @@ public static class GlobalConnectionStateIndexManager
         JsonSerializer.Serialize(stream, state, Options);
     }
 
-    /// <summary>
-    /// Deletes the connection state file from disk.
-    /// </summary>
+    /// <summary>Deletes the saved connection.</summary>
     public static void Clear()
     {
         if (File.Exists(StateFilePath)) File.Delete(StateFilePath);

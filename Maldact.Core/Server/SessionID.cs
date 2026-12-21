@@ -1,21 +1,14 @@
 namespace Maldact.Core.Server;
 
-/// <summary>
-/// Represents a unique, thread-safe identifier for a discrete server connection or session lifecycle.
-/// </summary>
+/// <summary>Identifies a client session. IDs are unique within the server process.</summary>
 public sealed class SessionId : IEquatable<SessionId>
 {
-    // atomic counter for thread-safe generation across all concurrent connections
     private static long _nextId;
     
-    /// <summary>
-    /// Gets the underlying numeric value of the session identifier.
-    /// </summary>
+    /// <summary>The numeric ID.</summary>
     public long Value { get; }
 
-    /// <summary>
-    /// Initializes a new session identifier via an atomic thread-safe increment.
-    /// </summary>
+    /// <summary>Creates the next ID. Safe to call from several threads.</summary>
     public SessionId()
     {
         Value = Interlocked.Increment(ref _nextId);

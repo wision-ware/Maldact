@@ -51,7 +51,7 @@ public class RescalerTests
 
         chunk.CurrentData.ToArray()[0].Should().Be(999f);
         
-        // The original array passed to the PipelineChunk constructor must remain intact
+        // the input must not be modified
         input[0][0].Should().Be(42f); 
     }
 }

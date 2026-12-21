@@ -129,7 +129,7 @@ public class PipelineChunkTests
     {
         // arrange
         using var chunk = PipelineChunk.Rent(10, 3);
-        var dummyResults = Array.Empty<ResultEntry>(); // Replace with dummy data if ResultEntry requires it
+        var dummyResults = Array.Empty<ResultEntry>();
 
         // act
         chunk.AdvancePreprocessingStep(15);
@@ -141,9 +141,7 @@ public class PipelineChunkTests
         chunk.State.Should().Be(ChunkState.Consolidated);
         final.Should().BeSameAs(dummyResults);
         
-        // Because the array was returned to the pool and nulled out, accessing CurrentData 
-        // will inherently throw an ArgumentOutOfRangeException (null.AsSpan(0, length)). 
-        // This test documents that behavior so future devs don't access it post-consolidation.
+        // the buffer is gone after consolidation, so CurrentData can't be read anymore
         Action actCurrent = () => { var _ = chunk.CurrentData; };
         actCurrent.Should().Throw<ArgumentOutOfRangeException>();
     }

@@ -14,14 +14,9 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests;
 
-/// <summary>
-/// Verifies the GC memory lifecycle and thread-safety of the command routing engine.
-/// </summary>
+/// <summary>Tests <see cref="CommandRouter"/>.</summary>
 public class CommandRouterTests
 {
-    /// <summary>
-    /// Proves that the router correctly rejects null execution contexts to prevent downstream crashes.
-    /// </summary>
     [Fact]
     public async Task ExecuteAsync_NullContext_ThrowsArgumentNullException()
     {
@@ -33,20 +28,17 @@ public class CommandRouterTests
             .Should().ThrowAsync<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Mathematically proves that the ConditionalWeakTable releases parsing configurations 
-    /// when the session context drops out of memory, preventing server memory leaks.
-    /// </summary>
+    /// <summary>Checks that a session can be garbage collected after the router has cached a parser for it.</summary>
     [Fact]
     public void CommandRouter_DoesNotLeakMemory_WhenSessionsDisconnect()
     {
         // arrange
         var router = new CommandRouter();
         
-        // create a session in an isolated function so it drops out of scope locally
+        // in a separate method, so that no local variable keeps the session alive
         var (weakSession, weakRouter) = ExecuteAndCaptureWeakReferences(router);
 
-        // act: force a blocking garbage collection cycle
+        // act
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
@@ -54,14 +46,11 @@ public class CommandRouterTests
         // assert
         weakSession.IsAlive.Should().BeFalse("the session context should have been garbage collected.");
         
-        // if the session is dead, the router MUST have released its internal configuration for that session
-        // (verified implicitly because the ConditionalWeakTable ties the config lifetime to the session key)
+        // the cached parser is released together with the session, because it is only stored
+        // in a ConditionalWeakTable with the session as the key
     }
 
-    /// <summary>
-    /// Proves that the SemaphoreSlim successfully prevents concurrent command requests 
-    /// from corrupting the shared output capture buffers on a single session.
-    /// </summary>
+    /// <summary>Checks that concurrent commands of one session do not mix up their output.</summary>
     [Fact]
     public async Task ExecuteAsync_ConcurrentInvocations_MaintainsThreadSafety()
     {
@@ -70,7 +59,6 @@ public class CommandRouterTests
         var context = CreateDummySession();
         
         // act
-        // fire concurrent, overlapping commands against the exact same session context
         var task1 = router.ExecuteAsync("--help", context);
         var task2 = router.ExecuteAsync("--help", context);
 
@@ -87,7 +75,7 @@ public class CommandRouterTests
     {
         var context = CreateDummySession();
         
-        // force the router to build and cache the configuration
+        // makes the router create and cache a parser
         _ = router.ExecuteAsync("--help", context).GetAwaiter().GetResult();
         
         return (new WeakReference(context), new WeakReference(router));
@@ -95,7 +83,6 @@ public class CommandRouterTests
 
     private static SessionContext CreateDummySession()
     {
-        // creates a valid, empty session purely for dictionary key hashing
         var listener = new TcpListener(IPAddress.Loopback, 0);
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest("CN=MaldactTest", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -112,7 +99,6 @@ public class CommandRouterTests
         return new SessionContext(new StubAuthenticator(), manager, getter, booker, diag, cts);
     }
 
-    // empty stubs to satisfy strict constructors
     private class StubAuthenticator : IAuthenticator { public bool Authenticate(AuthToken token, out AccessPass? pass) { pass = null; return false; } }
     private class StubInferenceFactory : IInferenceEngineFactory { public IInferenceEngine Create(StreamTime sessionStartTime) => throw new NotImplementedException(); }
 }

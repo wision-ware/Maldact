@@ -7,24 +7,18 @@ using Maldact.Core.Data;
 namespace Maldact.Backend.Preprocessing.DSPs;
 
 /// <summary>
-/// Resamples streaming time-series data to a new target frequency.
-/// Supports fractional upsampling via linear interpolation and downsampling via aggregation.
+/// Changes the sample rate of a stream. Interpolates linearly when upsampling and aggregates frames when
+/// downsampling.
 /// </summary>
 public class Resampler : IDataPreprocessor
 {
-    /// <summary>
-    /// Defines the mathematical strategy used when downsampling multiple frames into a single bucket.
-    /// </summary>
+    /// <summary>How to combine frames when downsampling.</summary>
     public enum AggregationFunction { Mean, Max, Min, First, Last }
     
-    /// <summary>
-    /// The number of features per time step in the input stream.
-    /// </summary>
+    /// <inheritdoc />
     public int InputDimension { get; }
     
-    /// <summary>
-    /// The number of features per time step after processing. Matches InputDimension.
-    /// </summary>
+    /// <inheritdoc />
     public int OutputDimension { get; }
     
     private readonly double _sourceRateHz;
@@ -35,7 +29,6 @@ public class Resampler : IDataPreprocessor
     private double _logicalTime = 0.0;
     private double _nextTargetTime = 0.0;
     
-    // State buffers allocated once to prevent GC allocations across chunks
     private readonly float[] _previousSample;
     private readonly float[] _aggBuffer;
     
@@ -43,14 +36,12 @@ public class Resampler : IDataPreprocessor
     private long _currentBucketIndex = 0;
     private int _aggCount = 0;
 
-    /// <summary>
-    /// Initializes a new instance of the Resampler.
-    /// </summary>
-    /// <param name="dimension">The number of features in the data stream.</param>
-    /// <param name="sourceRateHz">The original sampling frequency of the incoming data.</param>
-    /// <param name="targetRateHz">The desired sampling frequency.</param>
-    /// <param name="aggFunc">The aggregation strategy to use if downsampling is required.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if frequencies are zero or negative.</exception>
+    /// <summary>Creates a resampler.</summary>
+    /// <param name="dimension">Number of features per timestep.</param>
+    /// <param name="sourceRateHz">Sample rate of the input, in Hz.</param>
+    /// <param name="targetRateHz">Sample rate of the output, in Hz.</param>
+    /// <param name="aggFunc">How to combine frames when downsampling. Ignored when upsampling.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A sample rate is not positive.</exception>
     public Resampler(int dimension, double sourceRateHz, double targetRateHz, AggregationFunction aggFunc)
     {
         if (targetRateHz <= 0 || sourceRateHz <= 0) 
@@ -67,10 +58,8 @@ public class Resampler : IDataPreprocessor
         ResetAggBuffer();
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of data via pooled memory, applying either upsampling or downsampling.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
+    /// <remarks>The number of output frames varies between chunks and can be zero.</remarks>
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -86,7 +75,7 @@ public class Resampler : IDataPreprocessor
     {
         int timeSteps = input.Length / InputDimension;
         
-        // DRY RUN: Calculate exactly how many frames will be emitted to rent the correct buffer size
+        // count the output frames first, to request a buffer of the right size
         int outputFrames = 0;
         double tempTime = _logicalTime;
         long tempBucket = _currentBucketIndex;
@@ -108,7 +97,6 @@ public class Resampler : IDataPreprocessor
         Span<float> output = chunk.AdvancePreprocessingStep(outputFrames * OutputDimension);
         int outIndex = 0;
 
-        // HOT PATH: Actually perform the aggregation and emission
         for (int t = 0; t < timeSteps; t++)
         {
             long targetBucketIndex = (long)(_logicalTime / _targetStepInSourceUnits);
@@ -131,7 +119,7 @@ public class Resampler : IDataPreprocessor
     {
         int timeSteps = input.Length / InputDimension;
 
-        // DRY RUN: Calculate exact output frames
+        // count the output frames first, to request a buffer of the right size
         int outputFrames = 0;
         double tempTime = _logicalTime;
         double tempNextTime = _nextTargetTime;
@@ -159,7 +147,6 @@ public class Resampler : IDataPreprocessor
         Span<float> output = chunk.AdvancePreprocessingStep(outputFrames * OutputDimension);
         int outIndex = 0;
 
-        // HOT PATH
         for (int t = 0; t < timeSteps; t++)
         {
             ReadOnlySpan<float> frame = input.Slice(t * InputDimension, InputDimension);

@@ -1,14 +1,11 @@
 namespace Maldact.Core.ML.Consolidation.Tuning;
 
-/// <summary>
-/// Carries telemetry data representing the current state of a hyperparameter optimization sweep.
-/// Structured as a readonly record struct to completely eliminate Gen 0 allocations during high-frequency progress reporting.
-/// </summary>
-/// <param name="CurrentIteration">The number of elapsed iterations in the tuning process</param>
-/// <param name="MaxIterations">The maximum iteration budget set at startup</param>
-/// <param name="BestAlgorithm">The current best algorithm</param>
-/// <param name="BestScore">The current best f1 score</param>
-/// <param name="LatestScore">The latest evaluated score</param>
+/// <summary>Progress of consolidator tuning after one candidate.</summary>
+/// <param name="CurrentIteration">Number of candidates evaluated so far.</param>
+/// <param name="MaxIterations">Maximum number of candidates to evaluate.</param>
+/// <param name="BestAlgorithm">Name of the best algorithm so far.</param>
+/// <param name="BestScore">F1 score of the best candidate so far.</param>
+/// <param name="LatestScore">F1 score of the latest candidate.</param>
 public readonly record struct TuningMetrics(
     int CurrentIteration, 
     int MaxIterations, 

@@ -5,13 +5,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
-/// <summary>
-/// Settings specialized for Preprocessing Contract updates.
-/// </summary>
+/// <summary>Arguments of <c>config set preprocessing-contract</c>.</summary>
 public sealed class ConfigSetPreprocessingContractSettings : SetSettings;
 
 /// <summary>
-/// Assigns, validates or purges the indexed configuration file.
+/// The <c>config set preprocessing-contract</c> command: registers a preprocessing contract for later commands.
 /// </summary>
 public sealed class ConfigSetPreprocessingContractCommand : BaseConfigSetCommand<ConfigSetPreprocessingContractSettings, PreprocessingContract>
 {

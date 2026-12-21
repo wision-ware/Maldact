@@ -3,22 +3,16 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// Provides extension methods for securely instantiating TorchSharp neural network modules from configuration DTOs.
-/// </summary>
+/// <summary>Creates neural networks from their hyperparameters.</summary>
 public static class TorchModuleBuilderExtensions
 {
-    /// <summary>
-    /// Constructs a Convolutional Neural Network (CNN) module for time-series evaluation.
-    /// </summary>
-    /// <param name="cnnParams">The parameters for the CNN module.</param>
-    /// <param name="name">The name of the module as required by the torch base class.</param>
-    /// <param name="inputDimension">The number of features on the input.</param>
-    /// <param name="outputDimension">The number of features on the output.</param>
-    /// <returns>Returns the fully initialized CNN module based on the parameters.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the configuration is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if dimensional bounds are zero or negative.</exception>
-    /// <exception cref="ArgumentException">Thrown if the channel sizes aren't properly defined.</exception>
+    /// <summary>Creates an untrained CNN. <see cref="CnnParameters.Stride"/> is not used.</summary>
+    /// <param name="cnnParams">The hyperparameters.</param>
+    /// <param name="name">Name of the Torch module.</param>
+    /// <param name="inputDimension">Number of features per timestep.</param>
+    /// <param name="outputDimension">Number of classes.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is not positive.</exception>
+    /// <exception cref="ArgumentException">The channel sizes are missing.</exception>
     public static TimeSeriesCnn BuildModule(
         this CnnParameters cnnParams, 
         string name, 
@@ -41,16 +35,12 @@ public static class TorchModuleBuilderExtensions
         );
     }
 
-    /// <summary>
-    /// Constructs a Gated Recurrent Unit (GRU) module for time-series sequence evaluation.
-    /// </summary>
-    /// <param name="gruParams">The parameters for the GRU module.</param>
-    /// <param name="name">The name of the module as required by the torch base class.</param>
-    /// <param name="inputDimension">The number of features on the input.</param>
-    /// <param name="outputDimension">The number of features on the output.</param>
-    /// <returns>Returns the fully initialized GRU module based on the parameters.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the configuration is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if dimensional bounds are zero or negative.</exception>
+    /// <summary>Creates an untrained GRU network.</summary>
+    /// <param name="gruParams">The hyperparameters.</param>
+    /// <param name="name">Name of the Torch module.</param>
+    /// <param name="inputDimension">Number of features per timestep.</param>
+    /// <param name="outputDimension">Number of classes.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A dimension is not positive.</exception>
     public static TimeSeriesGru BuildModule(
         this GruParameters gruParams,
         string name,

@@ -12,20 +12,20 @@ using static TorchSharp.torch;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// Extension methods for securely constructing raw inference engines from model specifications and parameters.
-/// </summary>
+/// <summary>Creates raw inference engines from trained parameters.</summary>
 public static class RawInferenceBuilderExtensions
 {
-    /// <summary>
-    /// Routes the model parameters and specifications to the correct underlying mathematical engine.
-    /// </summary>
-    /// <param name="parameters">The binary weights payload.</param>
-    /// <param name="specification">The architectural boundaries.</param>
-    /// <param name="preWarmedTreeEngine">Optional cached tree engine. Highly recommended for production to avoid ML.NET memory thrashing.</param>
-    /// <returns>The fully initialized raw inference engine.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if the model parameters are incompatible with the inference type.</exception>
-    /// <exception cref="NotSupportedException">Thrown for unsupported overlap pooling methods.</exception>
+    /// <summary>Creates the inference engine for a model of any type.</summary>
+    /// <param name="parameters">The trained parameters.</param>
+    /// <param name="specification">The model they belong to.</param>
+    /// <param name="preWarmedTreeEngine">
+    /// An already loaded tree model. If <see langword="null"/>, tree models are loaded from
+    /// <paramref name="parameters"/>.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The parameters do not belong to the specification's algorithm.
+    /// </exception>
+    /// <exception cref="NotSupportedException">The algorithm or overlap pooling method is unknown.</exception>
     public static IRawInferenceEngine GetRawInference(
         this IModelParameters parameters,
         ModelSpecification specification,
@@ -74,14 +74,11 @@ public static class RawInferenceBuilderExtensions
         };
     }
 
-    /// <summary>
-    /// Instantiates and loads the unmanaged memory state for a native TorchSharp neural network.
-    /// </summary>
-    /// <param name="parameters">The binary weights payload.</param>
-    /// <param name="specification">The architectural boundaries.</param>
-    /// <typeparam name="TMerger">The struct defining the window overlap merging method.</typeparam>
-    /// <returns>The fully initialized raw inference engine.</returns>
-    /// <exception cref="InvalidOperationException">Thrown for missing or incompatible module specifications.</exception>
+    /// <summary>Loads a GRU or CNN model, on the GPU if CUDA is available.</summary>
+    /// <typeparam name="TMerger">How to combine overlapping windows.</typeparam>
+    /// <param name="parameters">The trained weights.</param>
+    /// <param name="specification">The model they belong to.</param>
+    /// <exception cref="InvalidOperationException">The specification has no parameters for its algorithm.</exception>
     public static TorchInferenceEngine<TMerger> GetRawTorchInference<TMerger>(
         this TorchModelParameters parameters,
         ModelSpecification specification) where TMerger : struct, IOverlapMerger
@@ -112,12 +109,9 @@ public static class RawInferenceBuilderExtensions
         );
     }
 
-    /// <summary>
-    /// Instantiates the sliding window wrapper for a classical ML.NET tree model.
-    /// </summary>
-    /// <param name="predictionEngine">Shared prediction engine.</param>
-    /// <param name="specification">The required model specification.</param>
-    /// <returns>The fully initialized raw tree inference engine.</returns>
+    /// <summary>Wraps a loaded tree model.</summary>
+    /// <param name="predictionEngine">The loaded model.</param>
+    /// <param name="specification">Supplies the input and output sizes and the window size and stride.</param>
     public static IRawInferenceEngine GetRawTreeInference(
         this PredictionEngine<TreeDataRow,TreePrediction> predictionEngine,
         ModelSpecification specification)

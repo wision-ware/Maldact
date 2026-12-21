@@ -11,22 +11,16 @@ using SkiaSharp;
 
 namespace Maldact.CLI.Commands.Server;
 
-/// <summary>
-/// Defines the command-line options required to fetch and export server operational status.
-/// </summary>
+/// <summary>Arguments of <c>server status</c>.</summary>
 public sealed class ServerStatusSettings : GlobalCommandSettings
 {
-    /// <summary>
-    /// Initializes the target path to export the server diagnostics snapshot to a file.
-    /// </summary>
+    /// <summary>File to write the metrics to, as JSON, instead of showing them.</summary>
     [CommandOption("-o|--output")]
     [Description("Output target path to export raw plain JSON diagnostics metrics.")]
     public string? OutputJson { get; init; }
 }
 
-/// <summary>
-/// Connects to the active server environment to retrieve, pretty-print, or export real-time diagnostics tracking metrics using source-generated serialization.
-/// </summary>
+/// <summary>The <c>server status</c> command: shows or saves the connected server's metrics.</summary>
 public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
 {
     /// <inheritdoc />
@@ -48,7 +42,6 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
 
         try
         {
-            // maximize source generator optimizations to catch structural corruption before file manipulation starts
             ServerDiagnosticMetrics metrics = DiagnosticMetricsSerializer.DeserializeFromString(rawJsonPayload);
 
             if (!settings.OutputJson.MakeSafeOrEmpty())
@@ -59,7 +52,6 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
                     Directory.CreateDirectory(directory);
                 }
 
-                // directly blits pre-compiled source-generated utf8 bytes down to the unmanaged file stream
                 byte[] optimizedBytes = DiagnosticMetricsSerializer.SerializeToUtf8Bytes(metrics);
                 await File.WriteAllBytesAsync(settings.OutputJson!, optimizedBytes);
                 
@@ -67,7 +59,6 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
                 return 0;
             }
 
-            // pipe verified model objects into our custom dual-zone display extensions
             Terminal.Out.Write(metrics.RenderDashboard());
             return 0;
         }
@@ -86,10 +77,9 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
     }
 }
 
-/// <summary>
-/// Core internal string optimization extensions.
-/// </summary>
+/// <summary>String helpers.</summary>
 internal static class StringOptimizationExtensions
 {
+    /// <summary>Whether a string is <see langword="null"/>, empty, or only white space.</summary>
     public static bool MakeSafeOrEmpty(this string? value) => string.IsNullOrWhiteSpace(value);
 }

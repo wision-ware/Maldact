@@ -5,13 +5,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
-/// <summary>
-/// Settings specialized for Training Configuration updates.
-/// </summary>
+/// <summary>Arguments of <c>config set training-configuration</c>.</summary>
 public sealed class ConfigSetTrainingConfigurationSettings : SetSettings;
 
 /// <summary>
-/// Assigns, validates or purges the indexed configuration file.
+/// The <c>config set training-configuration</c> command: registers a training configuration for later commands.
 /// </summary>
 public sealed class ConfigSetTrainingConfigurationCommand : BaseConfigSetCommand<ConfigSetTrainingConfigurationSettings, TrainingConfiguration>
 {

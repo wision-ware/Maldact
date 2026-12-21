@@ -4,24 +4,16 @@ using Maldact.Core.Server;
 
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
-/// <summary>
-/// Wraps the shared command data
-/// </summary>
-/// <param name="context">The session context for the command execution.</param>
+/// <summary>Base class for the commands of the control protocol.</summary>
+/// <param name="context">The session that the command acts on.</param>
 internal abstract class CommandWrapper(SessionContext context)
 {
-    /// <summary>
-    /// The session context for the command execution.
-    /// </summary>
+    /// <summary>The session that the command acts on.</summary>
     protected readonly SessionContext Context = context;
     
-    /// <summary>
-    /// The command definition itself.
-    /// </summary>
+    /// <summary>The command to register with the parser.</summary>
     public abstract Command Command { get; protected set; }
     
-    /// <summary>
-    /// The common error message for denying access in case of missing authorization.
-    /// </summary>
+    /// <summary>Error message for sessions that lack the required access.</summary>
     protected const string UnauthorizedAccessMessage =  "Unauthorized command execution!";
 }

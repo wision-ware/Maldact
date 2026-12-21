@@ -4,9 +4,7 @@ using Maldact.Backend.Server.ControlProtocol.Utils;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.UtilsTests;
 
-/// <summary>
-/// Verifies the string parsing, memory allocation boundaries, and payload framing of command executions.
-/// </summary>
+/// <summary>Tests <see cref="CommandResultCapture"/>.</summary>
 public class CommandResultCaptureTests
 {
     

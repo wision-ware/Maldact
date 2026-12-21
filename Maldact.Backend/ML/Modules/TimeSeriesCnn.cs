@@ -5,22 +5,22 @@ using TorchSharp.Modules;
 using static TorchSharp.torch;
 using static TorchSharp.torch.nn;
 
-/// <summary>
-/// A 1D Convolutional Neural Network designed for time-series feature extraction and sequence classification.
-/// Expects pre-transposed input tensors aligned to spatial channels.
-/// </summary>
+/// <summary>A 1D convolutional network that predicts classes for every timestep.</summary>
+/// <remarks>
+/// Each layer is a convolution followed by ReLU, padded to keep the sequence length. A final convolution with
+/// kernel size 1 maps to the classes.
+/// </remarks>
 public class TimeSeriesCnn : Module<Tensor, Tensor>
 {
     private readonly Module<Tensor, Tensor> _layers;
 
-    /// <summary>
-    /// Initializes a new instance of the TimeSeriesCnn.
-    /// </summary>
-    /// <param name="name">The registered name of the module in the Torch computation graph.</param>
-    /// <param name="inputChannels">The number of features (channels) in the input temporal frame.</param>
-    /// <param name="channelSizes">An array defining the number of output filters for each sequential convolution layer.</param>
-    /// <param name="kernelSize">The temporal receptive field size of the convolution kernels.</param>
-    /// <param name="numClasses">The final number of classification targets.</param>
+    /// <summary>Creates an untrained network.</summary>
+    /// <param name="name">Name of the Torch module.</param>
+    /// <param name="inputChannels">Number of features per timestep.</param>
+    /// <param name="channelSizes">Output channels of each layer.</param>
+    /// <param name="kernelSize">Kernel length, in timesteps.</param>
+    /// <param name="numClasses">Number of classes.</param>
+    /// <exception cref="ArgumentException"><paramref name="channelSizes"/> is empty.</exception>
     public TimeSeriesCnn(
         string name, 
         int inputChannels, 
@@ -41,27 +41,22 @@ public class TimeSeriesCnn : Module<Tensor, Tensor>
             currentInputChannels = outChannels;
         }
 
-        // 1x1 conv collapses feature maps into class logits across the temporal dimension
         sequentialList.Add(Conv1d(currentInputChannels, numClasses, kernel_size: 1));
 
         _layers = Sequential(sequentialList.ToArray());
 
-        // registers all sub-modules to the computational graph for autograd and parameter counting
         RegisterComponents();
     }
 
-    /// <summary>
-    /// Executes the forward pass of the network.
-    /// </summary>
-    /// <param name="input">The input tensor, expected in [Batch, Channel(Features), Sequence] format.</param>
-    /// <returns>The predicted class logits, formatted as [Batch, Sequence, Classes].</returns>
+    /// <summary>Runs the network.</summary>
+    /// <param name="input">A tensor of shape [batch, timesteps, features].</param>
+    /// <returns>Logits of shape [batch, timesteps, classes].</returns>
     public override Tensor forward(Tensor input)
     {
         using var permutedInput = input.permute(0, 2, 1).contiguous();
         
         using var convOutput = _layers.forward(permutedInput);
         
-        // transpose output from [N, Classes, L] to [N, L, Classes] to align with loss function targets
         return convOutput.permute(0, 2, 1).contiguous();
     }
 }

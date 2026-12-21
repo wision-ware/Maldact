@@ -4,22 +4,17 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Backend.Server.Builders;
 
-/// <summary>
-/// Provides extension methods for safely constructing authentication engines from configuration payloads.
-/// </summary>
+/// <summary>Creates authenticators from the server configuration.</summary>
 public static class AuthenticatorBuilderExtensions
 {
-    /// <summary>
-    /// Builds an in-memory authenticator using the keys defined in the server configuration.
-    /// </summary>
-    /// <param name="config">The validated server configuration payload.</param>
-    /// <returns>An initialized authenticator instance.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the configuration payload is null.</exception>
+    /// <summary>Creates an authenticator for the keys in the configuration.</summary>
+    /// <param name="config">The server configuration.</param>
+    /// <exception cref="InvalidOperationException">A key is listed as both a user key and an admin key.</exception>
     public static IAuthenticator BuildAuthenticator(this ServerConfiguration config)
     {
         if (config == null) throw new ArgumentNullException(nameof(config));
 
-        // defensive projection against aggressive JSON deserializers stripping default initializers
+        // null if the JSON sets the property to null
         var users = config.UserKeys ?? Enumerable.Empty<string>();
         var admins = config.AdminKeys ?? Enumerable.Empty<string>();
 

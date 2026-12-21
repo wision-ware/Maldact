@@ -1,6 +1,4 @@
 namespace Maldact.Client.Networking.ServerCommands;
 
-/// <summary>
-/// Requests current diagnostic and telemetry metrics from the server.
-/// </summary>
+/// <summary>Requests the server's metrics.</summary>
 public sealed class StatusServerCommand() : ServerCommand("status");

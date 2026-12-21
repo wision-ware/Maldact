@@ -1,42 +1,33 @@
 namespace Maldact.Core.Server.Authentication;
 
 /// <summary>
-/// Represents an authenticated user's authorization claims and identity within the server runtime.
+/// Identifies an authenticated key and its role. Each configured key has one pass, shared by all sessions that use
+/// the key.
 /// </summary>
 public sealed class AccessPass : IEquatable<AccessPass>
 {
-    /// <summary>
-    /// Defines the hierarchical permission levels available to a user.
-    /// </summary>
+    /// <summary>What the holder of a pass may do. Only <see cref="Admin"/> can stop the server.</summary>
     public enum Role
     {
         User,
         Admin
     }
 
-    /// <summary>
-    /// Strongly typed wrapper for the unique access pass identifier.
-    /// </summary>
+    /// <summary>Unique ID of a pass.</summary>
     public readonly record struct PassId(string Value);
 
-    /// <summary>
-    /// Initializes a new access pass with the specified role and generates a unique identifier.
-    /// </summary>
-    /// <param name="role">The permission level to grant.</param>
+    /// <summary>Creates a pass with a new ID.</summary>
+    /// <param name="role">The role to grant.</param>
     public AccessPass(Role role)
     {
         AccessRole = role;
         Id = new PassId(Guid.NewGuid().ToString());
     }
     
-    /// <summary>
-    /// Gets the authorization level granted to this pass.
-    /// </summary>
+    /// <summary>The role of the pass.</summary>
     public Role AccessRole { get; }
 
-    /// <summary>
-    /// Gets the globally unique identifier for this specific pass instance.
-    /// </summary>
+    /// <summary>The ID of the pass.</summary>
     public PassId Id { get; }
 
     /// <inheritdoc />

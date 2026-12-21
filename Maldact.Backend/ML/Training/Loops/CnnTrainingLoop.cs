@@ -8,47 +8,34 @@ using TorchSharp;
 using static TorchSharp.torch;
 
 /// <summary>
-/// Orchestrates the gradient descent training lifecycle for the TimeSeriesCnn model.
-/// Ensures safe native memory boundaries, responsive async cancellation, and LOH-optimized parameter serialization.
+/// Trains a CNN with the Adam optimizer and binary cross-entropy loss, and keeps the weights with the lowest
+/// validation loss.
 /// </summary>
 public class CnnTrainingLoop : ITrainingLoop
 {
     private readonly TimeSeriesCnn _model;
 
-    /// <summary>
-    /// Initializes a new instance of the training loop.
-    /// </summary>
-    /// <param name="model">The target neural network. Lifecycle disposal must be managed by the caller.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the provided model is null.</exception>
+    /// <summary>Creates a training loop.</summary>
+    /// <param name="model">The network to train. Not disposed by the loop.</param>
     public CnnTrainingLoop(TimeSeriesCnn model)
     {
         ArgumentNullException.ThrowIfNull(model);
         _model = model;
     }
 
-    /// <summary>
-    /// Gets the maximum number of epochs to train.
-    /// </summary>
+    /// <summary>Maximum number of epochs.</summary>
     public required int MaxEpochs { get; init; }
 
-    /// <summary>
-    /// Gets the learning rate for the Adam optimizer.
-    /// </summary>
+    /// <summary>Learning rate of the Adam optimizer.</summary>
     public required double LearningRate { get; init; }
 
-    /// <summary>
-    /// Gets the consecutive epochs without validation improvement before early stopping triggers.
-    /// </summary>
+    /// <summary>Number of epochs without a lower validation loss after which training stops early.</summary>
     public required int Patience { get; init; }
 
-    /// <summary>
-    /// Gets the target hardware device (CPU or CUDA) for tensor allocation.
-    /// </summary>
+    /// <summary>The device to train on.</summary>
     public required Device Device { get; init; }
 
-    /// <summary>
-    /// Gets the optional random seed for deterministic initialization.
-    /// </summary>
+    /// <summary>Seed for Torch's random generators, or <see langword="null"/> to leave them alone.</summary>
     public int? Seed { get; init; }
 
     /// <inheritdoc />
@@ -77,7 +64,7 @@ public class CnnTrainingLoop : ITrainingLoop
             double bestValLoss = double.MaxValue;
             int currentPatience = 0;
             
-            // allocate unique physical checkpoint file to dodge unmanaged stream closure exceptions
+            // checkpoints go to a file because TorchSharp closes the stream it saves to
             string checkpointPath = Path.GetTempFileName();
             bool hasCheckpoint = false;
 
@@ -95,7 +82,7 @@ public class CnnTrainingLoop : ITrainingLoop
                     {
                         ct.ThrowIfCancellationRequested();
                         
-                        // trap implicit c++ allocations generated during the iteration block
+                        // frees the tensors of this batch
                         using var d = torch.NewDisposeScope();
 
                         var x = tensor(batch.FlattenedFeatures, batch.FeatureShape).to(Device);
@@ -143,7 +130,6 @@ public class CnnTrainingLoop : ITrainingLoop
                         bestValLoss = avgValLoss;
                         currentPatience = 0;
 
-                        // overwrite physical file to prevent loh allocations on new best metrics
                         _model.save(checkpointPath);
                         hasCheckpoint = true;
                     }
@@ -168,13 +154,11 @@ public class CnnTrainingLoop : ITrainingLoop
                     _model.save(checkpointPath);
                 }
 
-                // load the optimal weights into memory exactly once 
                 byte[] finalWeights = File.ReadAllBytes(checkpointPath);
                 return (IModelParameters)new TorchModelParameters(finalWeights);
             }
             finally
             {
-                // strictly enforce cleanup of physical checkpoint data
                 if (File.Exists(checkpointPath))
                 {
                     File.Delete(checkpointPath);

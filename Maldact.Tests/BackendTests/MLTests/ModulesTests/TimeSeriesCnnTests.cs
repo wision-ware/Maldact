@@ -4,14 +4,9 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.ModulesTests;
 
-/// <summary>
-/// Verifies the structural initialization and tensor dimension wiring of the TimeSeriesCnn model.
-/// </summary>
+/// <summary>Tests <see cref="TimeSeriesCnn"/>.</summary>
 public class TimeSeriesCnnTests
 {
-    /// <summary>
-    /// Ensures the module aggressively rejects null hidden layer definitions to prevent late-stage C++ crashes.
-    /// </summary>
     [Fact]
     public void Constructor_NullChannelSizes_ThrowsArgumentNullException()
     {
@@ -27,9 +22,6 @@ public class TimeSeriesCnnTests
         act.Should().Throw<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Ensures the module enforces at least one hidden convolutional layer.
-    /// </summary>
     [Fact]
     public void Constructor_EmptyChannelSizes_ThrowsArgumentException()
     {
@@ -45,10 +37,6 @@ public class TimeSeriesCnnTests
         act.Should().Throw<ArgumentException>().WithMessage("*at least one hidden layer*");
     }
 
-    /// <summary>
-    /// Pushes a dummy tensor through the initialized computation graph to verify memory alignment, 
-    /// kernel matrix math, and spatial dimension transpositions.
-    /// </summary>
     [Fact]
     public void Forward_ValidInput_ReturnsCorrectlyPermutedTargetShape()
     {
@@ -65,7 +53,7 @@ public class TimeSeriesCnnTests
             kernelSize: 5,
             numClasses: numClasses);
 
-        // input tensor matching the CnnLabeledBatchFormatter: [Batch, Channels, Sequence]
+        // same layout as CnnLabeledBatchFormatter: [batch, timesteps, features]
         using var dummyInput = torch.randn(batchSize, sequenceLength, inputFeatures);
 
         // act
@@ -74,10 +62,10 @@ public class TimeSeriesCnnTests
         // assert
         output.Should().NotBeNull();
         
-        // expected output shape: [Batch, Sequence, Classes]
+        // [batch, timesteps, classes]
         output.shape.Should().BeEquivalentTo(new long[] { batchSize, sequenceLength, numClasses }, options => options.WithStrictOrdering());
         
-        // ensure output tensor is attached to the computation graph for backprop
+        // training needs gradients
         output.requires_grad.Should().BeTrue();
     }
 }

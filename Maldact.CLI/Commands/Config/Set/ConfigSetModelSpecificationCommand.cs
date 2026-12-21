@@ -5,13 +5,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
-/// <summary>
-/// Settings specialized for Model Specification updates.
-/// </summary>
+/// <summary>Arguments of <c>config set model-specification</c>.</summary>
 public sealed class ConfigSetModelSpecificationSettings : SetSettings;
 
 /// <summary>
-/// Assigns, validates or purges the indexed configuration file.
+/// The <c>config set model-specification</c> command: registers a model specification for later commands.
 /// </summary>
 public sealed class ConfigSetModelSpecificationCommand : BaseConfigSetCommand<ConfigSetModelSpecificationSettings, ModelSpecification>
 {

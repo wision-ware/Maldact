@@ -4,20 +4,14 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
-/// <summary>
-/// Handles global server termination requests requiring administrative privileges.
-/// </summary>
+/// <summary>The <c>stop</c> command, which shuts the server down. Requires admin access.</summary>
 internal class StopCommand : CommandWrapper
 {
-    /// <summary>
-    /// Gets the root command node for server shutdown.
-    /// </summary>
+    /// <inheritdoc />
     public sealed override Command Command { get; protected set; }
 
-    /// <summary>
-    /// Initializes a new instance of the stop command.
-    /// </summary>
-    /// <param name="context">The execution context for the current session.</param>
+    /// <summary>Creates the command.</summary>
+    /// <param name="context">The session that the command acts on.</param>
     public StopCommand(SessionContext context) : base(context)
     {
         Command = new Command("stop", "Terminate the server runtime gracefully.");
@@ -35,7 +29,7 @@ internal class StopCommand : CommandWrapper
         }
         catch (UnauthorizedAccessException)
         {
-            // catches both unauthenticated users AND non-admin authenticated users
+            // also thrown for authenticated sessions without admin access
             await parseResult.Configuration.Error.WriteLineAsync(UnauthorizedAccessMessage);
         }
     }

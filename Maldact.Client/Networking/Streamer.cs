@@ -8,9 +8,8 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Client.Networking;
 
-/// <summary>
-/// Handles allocation-free, high-throughput secure streaming of binary inference telemetry to the ingestion server.
-/// </summary>
+/// <summary>A TLS connection to the server's streaming port.</summary>
+/// <remarks>Any server certificate is accepted, so the server's identity is not verified.</remarks>
 internal sealed class Streamer : IAsyncDisposable
 {
     private readonly TcpClient _client;
@@ -22,14 +21,11 @@ internal sealed class Streamer : IAsyncDisposable
         _stream = stream;
     }
 
-    /// <summary>
-    /// Connects asynchronously to the streaming endpoint and transmits the initialization framing header securely.
-    /// </summary>
-    /// <param name="host">The target server hostname or IP address.</param>
-    /// <param name="port">The target server streaming port.</param>
-    /// <param name="streamHeader">The routing and synchronization header initializing the session context.</param>
-    /// <param name="ct">The token used to interrupt or abort connection initialization.</param>
-    /// <returns>An active, securely authenticated streaming handle.</returns>
+    /// <summary>Connects to a server and sends the stream header.</summary>
+    /// <param name="host">Host name or IP address of the server.</param>
+    /// <param name="port">The server's streaming port.</param>
+    /// <param name="streamHeader">The token of the reserved stream and the time of its first frame.</param>
+    /// <param name="ct">Cancels connecting.</param>
     public static async Task<Streamer> ConnectAsync(string host, int port, StreamHeader streamHeader, CancellationToken ct = default)
     {
         var client = new TcpClient();
@@ -59,26 +55,21 @@ internal sealed class Streamer : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Transmits a raw block of floating-point telemetry tokens using recycled array rent cycles to prevent heap allocation.
-    /// </summary>
-    /// <param name="data">The floating-point array payload representing signal or inference features.</param>
-    /// <param name="ct">The token used to cancel data transmission.</param>
-    /// <returns>A task representing the asynchronous stream transmission block.</returns>
+    /// <summary>Sends values as 32-bit floats.</summary>
+    /// <param name="data">Feature values, one frame after another.</param>
+    /// <param name="ct">Cancels sending.</param>
     public async Task SendAsync(float[] data, CancellationToken ct = default)
     {
         if (data == null || data.Length == 0) return;
 
         int byteCount = data.Length * sizeof(float);
         
-        // rents buffer to completely eliminate LOH allocations and garbage collector spikes
         byte[] buffer = ArrayPool<byte>.Shared.Rent(byteCount);
         
         try
         {
             Buffer.BlockCopy(data, 0, buffer, 0, byteCount);
             
-            // targets optimized span-based pipelines directly
             await _stream.WriteAsync(buffer.AsMemory(0, byteCount), ct);
         }
         finally

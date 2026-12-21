@@ -6,23 +6,17 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Inference;
 
-/// <summary>
-/// The top-level orchestrator that executes the sequential ML pipeline: preprocessing, inference, and temporal consolidation.
-/// Enforces cooperative cancellation, strict lifecycle validation, and zero-allocation processing.
-/// </summary>
+/// <summary>Runs preprocessing, the model, and consolidation in sequence on the thread pool.</summary>
 public sealed class InferenceEngine : IInferenceEngine
 {
     private readonly IRawInferenceEngine _rawInferenceEngine;
     private readonly IResultConsolidator _resultConsolidator;
     private readonly IDataPreprocessor _pipeline;
 
-    /// <summary>
-    /// Initializes the top-level inference pipeline orchestrator.
-    /// </summary>
-    /// <param name="rawInferenceEngine">The underlying mathematical model evaluating raw frames.</param>
-    /// <param name="resultConsolidator">The temporal engine that converts frame probabilities into discrete events.</param>
-    /// <param name="pipeline">The preprocessing pipeline that scales and extracts features from raw sensor data.</param>
-    /// <exception cref="ArgumentNullException">Thrown if any of the parameters are null.</exception>
+    /// <summary>Creates an engine for one stream.</summary>
+    /// <param name="rawInferenceEngine">The model. Disposed together with this engine.</param>
+    /// <param name="resultConsolidator">Turns the model's output into events.</param>
+    /// <param name="pipeline">The preprocessing pipeline.</param>
     public InferenceEngine(
         IRawInferenceEngine rawInferenceEngine,
         IResultConsolidator resultConsolidator,
@@ -43,15 +37,12 @@ public sealed class InferenceEngine : IInferenceEngine
 
         return Task.Run(() =>
         {
-            // step 1: feature extraction via zero-allocation pipeline
             ct.ThrowIfCancellationRequested();
             _pipeline.Process(chunk);
             
-            // step 2: model forward pass mutating the state to Inferred
             ct.ThrowIfCancellationRequested();
             _rawInferenceEngine.Classify(chunk);
             
-            // step 3: consolidation and emission of discrete events
             ct.ThrowIfCancellationRequested();
             _resultConsolidator.Consolidate(chunk);
             
@@ -60,9 +51,7 @@ public sealed class InferenceEngine : IInferenceEngine
         }, ct);
     }
 
-    /// <summary>
-    /// Safely tears down the underlying unmanaged inference engine resources.
-    /// </summary>
+    /// <summary>Disposes the model.</summary>
     public void Dispose()
     {
         _rawInferenceEngine.Dispose();

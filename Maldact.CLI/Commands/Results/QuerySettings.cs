@@ -5,32 +5,23 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Results;
 
-/// <summary>
-/// Shared options for parsing query command line arguments and converting them into query objects.
-/// </summary>
+/// <summary>Shared options of the commands that select results by time and class.</summary>
 public class QuerySettings : GlobalCommandSettings
 {
-    /// <summary>
-    /// Gets the minimum timestamp.
-    /// </summary>
+    /// <summary>Earliest start time of an event, inclusive.</summary>
     [CommandOption("-m|--min|--min-timestamp <minimumTime>")]
     public string? MinimumTime { get; init; }
     
-    /// <summary>
-    /// Gets the maximum timestamp.
-    /// </summary>
+    /// <summary>Latest start time of an event, inclusive.</summary>
     [CommandOption("-x|--max|--max-timestamp <maximumTime>")]
     public string? MaximumTime { get; init; }
     
-    /// <summary>
-    /// Gets individual classes to isolate.
-    /// </summary>
+    /// <summary>Classes to include. All classes are included if none are given.</summary>
     [CommandOption("-f|--filter|--filter-classes <classNames>")]
     public string[]? FilteredClasses { get; init; }
     
-    /// <summary>
-    /// Assembles setting inputs into a query DTO.
-    /// </summary>
+    /// <summary>The options as a query.</summary>
+    /// <exception cref="ArgumentException">A time can't be parsed.</exception>
     public ResultQuery Query => new()
     {
         MinTime = MinimumTime != null ? new StreamTime(MinimumTime) : null,

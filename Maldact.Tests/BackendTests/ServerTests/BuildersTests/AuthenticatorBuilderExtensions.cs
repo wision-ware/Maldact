@@ -5,9 +5,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.BuildersTests;
 
-/// <summary>
-/// Verifies the authenticator builder
-/// </summary>
+/// <summary>Tests <see cref="AuthenticatorBuilderExtensions"/>.</summary>
 public class AuthenticatorBuilderExtensionsTests
 {
    
@@ -28,7 +26,7 @@ public class AuthenticatorBuilderExtensionsTests
         // arrange
         var config = new ServerConfiguration
         {
-            AdminKeys = null!, // forced bypass of the init property default
+            AdminKeys = null!, // what a deserializer produces for an explicit null
             UserKeys = null!
         };
 
@@ -38,7 +36,6 @@ public class AuthenticatorBuilderExtensionsTests
         // assert
         authenticator.Should().NotBeNull();
         
-        // verify it successfully resolves to misses rather than crashing
         var result = authenticator.Authenticate(new AuthToken("any-token"), out var pass);
         result.Should().BeFalse();
         pass.Should().BeNull();

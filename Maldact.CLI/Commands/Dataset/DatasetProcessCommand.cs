@@ -10,35 +10,31 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Dataset;
 
-/// <summary>
-/// Defines clean command-line options and thread pool parameters for dataset stream preprocessing requests.
-/// </summary>
+/// <summary>Arguments of <c>dataset process</c>.</summary>
 public sealed class DatasetProcessSettings : GlobalCommandSettings
 {
-    /// <summary>Gets or initializes the source directory path containing the raw target file components.</summary>
+    /// <summary>Directory with the raw dataset and its <c>dataset.json</c>.</summary>
     [CommandArgument(0, "[datasetDirectory]")]
     [Description("Path to the directory containing raw data streams and the 'dataset.json' manifest.")]
     public string DatasetDirectory { get; init; } = string.Empty;
 
-    /// <summary>Gets or initializes the optional path override targeting a localized preprocessing schema block.</summary>
+    /// <summary>Preprocessing contract to use instead of the registered one.</summary>
     [CommandOption("-c|--contract <contractPath>")]
     [Description("Optional path to an overriding PreprocessingContract JSON file. If omitted, uses the active global configuration index.")]
     public string? ContractPath { get; init; }
 
-    /// <summary>Gets or initializes the target output folder path where optimized tensor layers are written.</summary>
+    /// <summary>Directory to write to. Defaults to <c>processed</c> in the dataset directory.</summary>
     [CommandOption("-o|--output <outputDirectory>")]
-    [Description("Directory where baked tensor files will be saved. Defaults to a 'baked' folder inside the dataset directory.")]
+    [Description("Directory where the processed files will be saved. Defaults to a 'processed' folder inside the dataset directory.")]
     public string? OutputDirectory { get; init; }
 
-    /// <summary>Gets or initializes the structural parallel processing throttling limits mapping available compute cores.</summary>
+    /// <summary>Maximum number of recordings to process at once. Defaults to the number of processors.</summary>
     [CommandOption("-p|--parallelism")]
     [Description("Maximum number of concurrent file streams to process simultaneously.")]
     public int MaxParallelism { get; init; } = Environment.ProcessorCount;
 }
 
-/// <summary>
-/// Resolves configuration contracts and targets workspace files to execute safe parallel data preparation rules.
-/// </summary>
+/// <summary>The <c>dataset process</c> command: preprocesses a raw dataset for training.</summary>
 public sealed class DatasetProcessCommand : AsyncCommand<DatasetProcessSettings>
 {
     /// <inheritdoc />

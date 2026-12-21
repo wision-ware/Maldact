@@ -85,13 +85,13 @@ public class ThroughputSaturationStressTests
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
             var csvLines = RunGlobalLogger(sharedState, out var timer);
 
-            // Unleash all streams simultaneously
+            // Start all streams at once
             await Task.WhenAll(receivers.Select(r => r.RunAsync(ct: cts.Token)));
             timer.Change(Timeout.Infinite, Timeout.Infinite);
 
             ExportCsv($"Saturation_MLNET_{concurrencyLevel}_Streams.csv", csvLines);
 
-            // 10-second thermal cooldown and OS scheduler flush
+            // let the machine cool down between runs
             await Task.Delay(TimeSpan.FromSeconds(10));
         }
     }
@@ -133,7 +133,7 @@ public class ThroughputSaturationStressTests
 
             ExportCsv($"Saturation_Torch_{concurrencyLevel}_Streams.csv", csvLines);
 
-            // 10-second thermal cooldown and OS scheduler flush
+            // let the machine cool down between runs
             await Task.Delay(TimeSpan.FromSeconds(10));
         }
     }

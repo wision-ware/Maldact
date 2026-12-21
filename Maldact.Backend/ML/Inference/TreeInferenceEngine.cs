@@ -10,10 +10,7 @@ using Microsoft.ML;
 
 namespace Maldact.Backend.ML.Inference;
 
-/// <summary>
-/// A zero-allocation sliding-window inference engine that flattens time-series frames into classical ML.NET tree algorithms.
-/// Operates directly on a contiguous flat shift-buffer to avoid heap thrashing and ArrayPool bottlenecks.
-/// </summary>
+/// <summary>Runs a tree ensemble over a stream with a sliding window. Each window yields one output frame.</summary>
 public class TreeInferenceEngine : IRawInferenceEngine
 {
     private readonly PredictionEngine<TreeDataRow, TreePrediction> _model;
@@ -25,21 +22,18 @@ public class TreeInferenceEngine : IRawInferenceEngine
     private float[] _rollingBuffer;
     private int _bufferedFrames;
     
-    // pre-allocated structures to completely eliminate gc thrashing inside the streaming loop
+    // reused for every prediction
     private readonly float[] _flatWindowBuffer;
     private readonly TreeDataRow _reusableDataRow;
     private TreePrediction _reusablePrediction;
     
-    /// <summary>
-    /// Initializes a new instance of the ML.NET tree inference engine.
-    /// </summary>
-    /// <param name="model">The ML.NET prediction engine loaded with the trained forest/tree weights.</param>
-    /// <param name="seqLength">The required number of contiguous temporal frames per inference.</param>
-    /// <param name="featureDim">The number of spatial features per frame.</param>
-    /// <param name="stride">The number of frames to slide the window forward after each prediction.</param>
-    /// <param name="numClasses">The total number of classification target outputs.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the model is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown for negative dimension parameters.</exception>
+    /// <summary>Creates an engine for one stream.</summary>
+    /// <param name="model">The trained model. Not disposed by this engine.</param>
+    /// <param name="seqLength">Window size, in timesteps.</param>
+    /// <param name="featureDim">Number of features per timestep.</param>
+    /// <param name="stride">Window stride, in timesteps.</param>
+    /// <param name="numClasses">Number of classes.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive.</exception>
     public TreeInferenceEngine(
         PredictionEngine<TreeDataRow, TreePrediction> model,
         int seqLength, 
@@ -53,11 +47,11 @@ public class TreeInferenceEngine : IRawInferenceEngine
         _stride = stride > 0 ? stride : throw new ArgumentOutOfRangeException(nameof(stride));
         _numClasses = numClasses > 0 ? numClasses : throw new ArgumentOutOfRangeException(nameof(numClasses));
 
-        // init flat buffers with extra capacity to prevent early resizes
+        // leave some headroom so that the buffer rarely has to grow
         _rollingBuffer = new float[_seqLength * _featureDim * 4];
         _flatWindowBuffer = new float[_seqLength * _featureDim];
         
-        // ml.net allows in-place mutation of the feature array, skipping object allocations
+        // the row refers to the window buffer, so filling the buffer updates the row
         _reusableDataRow = new TreeDataRow 
         { 
             Features = _flatWindowBuffer, 
@@ -79,12 +73,11 @@ public class TreeInferenceEngine : IRawInferenceEngine
 
         int incomingFrames = inputData.Length / _featureDim;
         
-        // append incoming flat data directly to the tail
         EnsureBufferCapacity(_bufferedFrames + incomingFrames);
         inputData.CopyTo(_rollingBuffer.AsSpan(_bufferedFrames * _featureDim));
         _bufferedFrames += incomingFrames;
 
-        // dry-run output allocation capacity
+        // count the windows first, to request a buffer of the right size
         int tempCount = _bufferedFrames;
         int windowCount = 0;
         while (tempCount >= _seqLength)
@@ -96,21 +89,17 @@ public class TreeInferenceEngine : IRawInferenceEngine
         Span<float> outputBuffer = chunk.TransitionToInference(windowCount * _numClasses);
         int currentOutOffset = 0;
         
-        // hot path
         while (_bufferedFrames >= _seqLength)
         {
-            // copy targeted sequence into ml.net feed buffer
             Array.Copy(_rollingBuffer, 0, _flatWindowBuffer, 0, _seqLength * _featureDim);
             
-            // execute forward pass using the mutated reference structure
             _model.Predict(_reusableDataRow, ref _reusablePrediction);
             
-            // copy probabilities directly into the flat chunk buffer span
             Span<float> targetOutputFrame = outputBuffer.Slice(currentOutOffset * _numClasses, _numClasses);
             _reusablePrediction.Probabilities.AsSpan().CopyTo(targetOutputFrame);
             currentOutOffset++;
             
-            // hardware-accelerated left shift
+            // drop the frames that no later window needs
             int framesRemaining = _bufferedFrames - _stride;
             if (framesRemaining > 0)
             {
@@ -125,7 +114,6 @@ public class TreeInferenceEngine : IRawInferenceEngine
         }
     }
 
-    // dynamically resizes buffer for massive chunks
     private void EnsureBufferCapacity(int requiredFrames)
     {
         int requiredFloats = requiredFrames * _featureDim;
@@ -138,9 +126,8 @@ public class TreeInferenceEngine : IRawInferenceEngine
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>Does nothing, because the model may be shared with other engines.</summary>
     public void Dispose()
     {
-        // rely on gc for cleanup, memory is unmanaged after dereference
     }
 }

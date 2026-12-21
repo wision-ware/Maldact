@@ -4,49 +4,41 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Preprocessing.DSPs;
 
-/// <summary>
-/// Reshapes the feature dimension of a streaming chunk to match a target dimensionality.
-/// </summary>
+/// <summary>Changes the number of features per timestep.</summary>
 public class Reshaper : IDataPreprocessor
 {
-    /// <summary>
-    /// The strategy used to align mismatched dimensions.
-    /// </summary>
+    /// <summary>How to map the input features to the output features.</summary>
     public enum ReshapeMethod 
     { 
-        /// <summary>Stretches or squashes the vector using linear interpolation.</summary>
+        /// <summary>
+        /// Interpolates linearly between neighboring features. Reducing to a single feature keeps the first one.
+        /// </summary>
         Interpolation, 
         
-        /// <summary>Throws an exception if dimensions do not perfectly match.</summary>
+        /// <summary>Fails if the number of features would change.</summary>
         Strict, 
         
-        /// <summary>Copies data up to the target length, padding with zeroes if target is larger.</summary>
+        /// <summary>Drops surplus features, or fills missing ones with 0.</summary>
         TruncateOrZeroFill 
     }
 
     private readonly ReshapeMethod _method;
 
-    /// <summary>
-    /// The expected number of features per time step in the input stream.
-    /// </summary>
+    /// <inheritdoc />
     public int InputDimension { get; }
     
-    /// <summary>
-    /// The resulting dimensionality after reshaping.
-    /// </summary>
+    /// <inheritdoc />
     public int OutputDimension { get; }
 
-    // cached interpolation maps
+    // the two source features and the weight of the second one, for each output feature
     private readonly int[]? _leftIndices;
     private readonly int[]? _rightIndices;
     private readonly float[]? _weights;
 
-    /// <summary>
-    /// Initializes a new instance of the Reshaper.
-    /// </summary>
-    /// <param name="inputDimension">The original feature count.</param>
-    /// <param name="targetDimension">The desired feature count.</param>
-    /// <param name="method">The strategy to apply if the dimensions differ.</param>
+    /// <summary>Creates a reshaper.</summary>
+    /// <param name="inputDimension">Number of features per timestep in the input.</param>
+    /// <param name="targetDimension">Number of features per timestep in the output.</param>
+    /// <param name="method">How to map the features.</param>
     public Reshaper(int inputDimension, int targetDimension, ReshapeMethod method)
     {
         _method = method;
@@ -73,16 +65,16 @@ public class Reshaper : IDataPreprocessor
         }
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of data, reshaping the feature vectors directly in memory.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
+    /// <exception cref="InvalidOperationException">
+    /// The method is <see cref="ReshapeMethod.Strict"/> and the dimensions differ.
+    /// </exception>
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
         if (input.Length == 0) return;
 
-        if (InputDimension == OutputDimension) return; // bypass if perfectly aligned
+        if (InputDimension == OutputDimension) return;
 
         if (_method == ReshapeMethod.Strict)
         {
@@ -96,7 +88,7 @@ public class Reshaper : IDataPreprocessor
         if (_method == ReshapeMethod.TruncateOrZeroFill)
         {
             int copyLength = Math.Min(InputDimension, OutputDimension);
-            output.Clear(); // Ensure padding is zeroed
+            output.Clear();
 
             for (int t = 0; t < timeSteps; t++)
             {

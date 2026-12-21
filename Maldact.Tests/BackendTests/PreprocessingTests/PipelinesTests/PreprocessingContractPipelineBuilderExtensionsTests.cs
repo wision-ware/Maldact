@@ -60,7 +60,7 @@ public class PreprocessingContractPipelineBuilderExtensionsTests
     public void BuildPipeline_ValidContract_ConstructsCompletePipeline()
     {
         // arrange
-        // we will build a pipeline that:
+        // the pipeline:
         // 1. takes 2 features at 100Hz
         // 2. resamples to 50Hz (dimension stays 2)
         // 3. reshapes to 4 features via interpolation
@@ -108,7 +108,6 @@ public class PreprocessingContractPipelineBuilderExtensionsTests
         Action act = () => step.CreateFilter(inputDimension: 2, inputSampleRate: 100.0);
 
         // assert
-        // proves our defensive null checks inside the factory methods are working
         act.Should().Throw<ArgumentNullException>();
     }
 

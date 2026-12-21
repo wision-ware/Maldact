@@ -118,13 +118,12 @@ public class CnnLabeledBatchFormatterTests
         var result = sut.Format(batch);
 
         // assert
-        // Feature Shape Validation -> [Batch (1), Features (2), SeqLen (3)]
+        // [batch, timesteps, features]
         result.FeatureShape.Should().BeEquivalentTo(new long[] { 1, 3, 2 });
         
-        // Target Shape Validation -> [Batch (1), SeqLen (3), NumClasses (2)]
+        // [batch, timesteps, classes]
         result.TargetShape.Should().BeEquivalentTo(new long[] { 1, 3, 2 });
 
-        // Memory flattening exact match (Transposed!)
         result.FlattenedFeatures.Should().BeEquivalentTo([
             1f, 10f,
             2f, 20f,
@@ -136,7 +135,6 @@ public class CnnLabeledBatchFormatterTests
         result.FlattenedTargets.Should().OnlyContain(t => t == 0f);
     }
 
-    // Helper to spin up dummy windows with predictable array sizes
     private static RawTrainingWindow CreateMockWindow(int seqLen, int featureDim)
     {
         var features = new float[seqLen][];
