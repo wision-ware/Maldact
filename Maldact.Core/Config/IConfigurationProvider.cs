@@ -1,20 +1,14 @@
 namespace Maldact.Core.Config;
 
-/// <summary>
-/// Provides read-write access to a managed configuration state, allowing modifications to be flushed to persistent storage.
-/// </summary>
-/// <typeparam name="TConfig">The strongly-typed configuration schema.</typeparam>
+/// <summary>Gives read and write access to a configuration object and its backing storage.</summary>
+/// <typeparam name="TConfig">The configuration type.</typeparam>
 public interface IConfigurationProvider<TConfig> : IReadonlyConfigurationProvider<TConfig> 
     where TConfig : class
 {
-    /// <summary>
-    /// Overwrites the in-memory configuration state with a new instance.
-    /// </summary>
-    /// <param name="config">The mutated configuration state to apply.</param>
+    /// <summary>Replaces the in-memory configuration. Call <see cref="Flush"/> to persist it.</summary>
+    /// <param name="config">The new configuration.</param>
     void Update(TConfig config);
 
-    /// <summary>
-    /// Synchronizes the current in-memory configuration state with the underlying persistent storage (e.g., disk).
-    /// </summary>
+    /// <summary>Writes the in-memory configuration to storage.</summary>
     void Flush();
 }

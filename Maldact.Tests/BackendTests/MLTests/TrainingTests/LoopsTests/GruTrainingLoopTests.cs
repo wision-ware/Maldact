@@ -9,16 +9,11 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.TrainingTests.LoopsTests;
 
-/// <summary>
-/// Verifies the recurrent training orchestration, early stopping logic, and native memory management for GruTrainingLoop.
-/// </summary>
+/// <summary>Tests <see cref="GruTrainingLoop"/>.</summary>
 public class GruTrainingLoopTests
 {
     private readonly Mock<IFormattedLabeledTrainingDataLoader> _mockDataLoader = new();
 
-    /// <summary>
-    /// Validates basic dependency injection constraints.
-    /// </summary>
     [Fact]
     public void Constructor_NullModel_ThrowsArgumentNullException()
     {
@@ -35,9 +30,6 @@ public class GruTrainingLoopTests
         act.Should().Throw<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Ensures the recurrent loop yields control immediately upon cancellation signal.
-    /// </summary>
     [Fact]
     public async Task RunAsync_CancellationRequested_ThrowsOperationCanceledException()
     {
@@ -61,9 +53,6 @@ public class GruTrainingLoopTests
         await act.Should().ThrowAsync<OperationCanceledException>();
     }
 
-    /// <summary>
-    /// Verifies that the recurrent loop terminates when validation improvement plateaus beyond the patience threshold.
-    /// </summary>
     [Fact]
     public async Task RunAsync_NoImprovement_TriggersEarlyStopping()
     {
@@ -73,14 +62,13 @@ public class GruTrainingLoopTests
         var sut = new GruTrainingLoop(model)
         {
             MaxEpochs = 10,
-            LearningRate = 0.0, // freeze weights to force a loss plateau
+            LearningRate = 0.0, // keeps the validation loss constant
             Patience = patience,
             Device = torch.CPU
         };
 
         var dummyBatch = CreateGruDummyBatch(1, 10, 2, 2);
         
-        // deferred execution ensures fresh batches are yielded per epoch
         _mockDataLoader.Setup(d => d.GenerateBatches()).Returns(() => new[] { dummyBatch });
         _mockDataLoader.Setup(d => d.GetValidationBatches()).Returns(() => new[] { dummyBatch });
 
@@ -100,9 +88,6 @@ public class GruTrainingLoopTests
         reportedMetrics.Last().PatienceElapsed.Should().Be(patience);
     }
 
-    /// <summary>
-    /// Verifies the disk-backed checkpointing fallback by simulating validation loss degradation.
-    /// </summary>
     [Fact]
     public async Task RunAsync_LossFluctuation_ReturnsOptimalCheckpoint()
     {
@@ -140,9 +125,6 @@ public class GruTrainingLoopTests
         parameters!.Payload.IsEmpty.Should().BeFalse();
     }
 
-    /// <summary>
-    /// Validates resiliency against empty validation data streams.
-    /// </summary>
     [Fact]
     public async Task RunAsync_EmptyValidationData_ReturnsCurrentModelState()
     {
@@ -168,9 +150,7 @@ public class GruTrainingLoopTests
         ((TorchModelParameters)result).Payload.IsEmpty.Should().BeFalse();
     }
 
-    /// <summary>
-    /// Helper to generate batch dimensions aligned with [Batch, Sequence, Features].
-    /// </summary>
+    /// <summary>Creates a batch with features of shape [n, s, f].</summary>
     private FormattedLabeledBatch CreateGruDummyBatch(int n, int s, int f, int classes)
     {
         return new FormattedLabeledBatch

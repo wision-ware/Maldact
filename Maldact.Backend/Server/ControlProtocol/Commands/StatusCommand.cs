@@ -5,19 +5,15 @@ using Maldact.Core.Server;
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
 /// <summary>
-/// Handles the retrieval of server diagnostic and health metrics securely.
+/// The <c>status</c> command, which returns the server's metrics as JSON to any authenticated session.
 /// </summary>
 internal class StatusCommand : CommandWrapper
 {
-    /// <summary>
-    /// Gets the root command node for status reporting.
-    /// </summary>
+    /// <inheritdoc />
     public sealed override Command Command { get; protected set; }
 
-    /// <summary>
-    /// Initializes a new instance of the status command.
-    /// </summary>
-    /// <param name="context">The execution context for the current session.</param>
+    /// <summary>Creates the command.</summary>
+    /// <param name="context">The session that the command acts on.</param>
     public StatusCommand(SessionContext context) : base(context)
     {
         Command = new Command("status", "Get server status info.");
@@ -28,7 +24,6 @@ internal class StatusCommand : CommandWrapper
     {
         try
         {
-            // enforce basic security to prevent anonymous information disclosure
             _ = Context.AccessPass ?? throw new UnauthorizedAccessException();
 
             var metrics = Context.GetServerDiagnosticMetrics()

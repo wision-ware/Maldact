@@ -9,9 +9,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests.TuningTests;
 
-/// <summary>
-/// Verifies the disk-spooling mechanics, metric calculations (IoU / F1), and zero-allocation stateful orchestration of the consolidator tuning loop.
-/// </summary>
+/// <summary>Tests <see cref="ConsolidatorTuningLoop"/>.</summary>
 public class ConsolidatorTuningLoopTests
 {
     private readonly ClassificationClass _targetClass = new("TargetA");
@@ -117,7 +115,6 @@ public class ConsolidatorTuningLoopTests
 
         public IEnumerable<float[][]> GetContinuousWindows()
         {
-            // yield one dummy chunk to trigger the memory marshalling and binary writer
             yield return new[] { new[] { 0.5f, 0.5f } };
         }
 
@@ -128,7 +125,7 @@ public class ConsolidatorTuningLoopTests
     {
         public void Classify(PipelineChunk chunk)
         {
-            // Act as a strict pass-through for the pipeline lifecycle
+            // only moves the chunk to its next state
             ReadOnlySpan<float> input = chunk.CurrentData;
             Span<float> output = chunk.TransitionToInference(input.Length);
             input.CopyTo(output);
@@ -165,7 +162,6 @@ public class ConsolidatorTuningLoopTests
 
         public void Consolidate(PipelineChunk chunk)
         {
-            // Consume chunk and yield fixed mock array
             chunk.TransitionToConsolidated(_fixedResults);
         }
         

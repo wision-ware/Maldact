@@ -5,9 +5,7 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Tests.BackendTests.MLTests.TrainingTests.DataTests;
 
-/// <summary>
-/// Verifies path validation constraints, multi-threaded worker limits, and atomic serialization states within the dataset baking engine.
-/// </summary>
+/// <summary>Tests <see cref="DatasetBaker"/>.</summary>
 public sealed class DatasetBakerTests : IDisposable
 {
     private readonly string _testWorkspaceRoot;
@@ -17,7 +15,6 @@ public sealed class DatasetBakerTests : IDisposable
 
     public DatasetBakerTests()
     {
-        // isolate disk operations securely per execution thread pass
         _testWorkspaceRoot = Path.Combine(Path.GetTempPath(), $"Maldact_BakerTests_{Guid.NewGuid():N}");
         _sourceDirectory = Path.Combine(_testWorkspaceRoot, "raw");
         _targetDirectory = Path.Combine(_testWorkspaceRoot, "baked");
@@ -32,9 +29,6 @@ public sealed class DatasetBakerTests : IDisposable
         };
     }
 
-    /// <summary>
-    /// Disposes of any leftover localized test workspace files to maintain continuous test runner environment hygiene.
-    /// </summary>
     public void Dispose()
     {
         if (Directory.Exists(_testWorkspaceRoot))
@@ -64,7 +58,6 @@ public sealed class DatasetBakerTests : IDisposable
         var rawTrainPath = Path.Combine(_sourceDirectory, trainFile);
         var rawCvPath = Path.Combine(_sourceDirectory, cvFile);
 
-        // write out separate binary source streams to prevent file-lock collisions
         float[] dummyData = [1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f];
         byte[] rawBytes = new byte[dummyData.Length * sizeof(float)];
         Buffer.BlockCopy(dummyData, 0, rawBytes, 0, rawBytes.Length);

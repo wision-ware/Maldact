@@ -7,17 +7,13 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Results;
 
-/// <summary>
-/// Settings for latest result retrieval.
-/// </summary>
+/// <summary>Arguments of <c>results latest</c>.</summary>
 public class ResultsLatestSettings : GlobalCommandSettings
 {
     
 }
 
-/// <summary>
-/// Prints out the latest inference result.
-/// </summary>
+/// <summary>The <c>results latest</c> command: prints the result with the latest start time.</summary>
 public sealed class ResultsLatestCommand : BaseResultsCommand<ResultsLatestSettings>
 {
     /// <inheritdoc />

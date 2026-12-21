@@ -2,16 +2,10 @@ using Maldact.Core.Results;
 
 namespace Maldact.Core.ML.Inference;
 
-/// <summary>
-/// Defines a factory for spawning stateful inference engine instances.
-/// Typically registered as a Singleton to cache heavy model weights, spawning lightweight session-specific engines.
-/// </summary>
+/// <summary>Creates an inference engine for each new stream.</summary>
 public interface IInferenceEngineFactory
 {
-    /// <summary>
-    /// Creates a new, stateful inference engine configured with its own temporal boundaries and consolidation buffers.
-    /// </summary>
-    /// <param name="sessionStartTime">The absolute chronological origin point of the target data stream.</param>
-    /// <returns>A fully initialized, disposable inference engine ready to process incoming data chunks.</returns>
+    /// <summary>Creates an engine for a stream that starts at <paramref name="sessionStartTime"/>.</summary>
+    /// <param name="sessionStartTime">Time of the stream's first frame. Result timestamps are computed from it.</param>
     IInferenceEngine Create(StreamTime sessionStartTime);
 }

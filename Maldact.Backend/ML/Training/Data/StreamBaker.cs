@@ -5,38 +5,32 @@ using Maldact.Core.Preprocessing;
 
 namespace Maldact.Backend.ML.Training.Data;
 
-/// <summary>
-/// Handles the offline batch processing of raw dataset streams into model-ready tensor files.
-/// Optimized for zero-allocation memory pooling and direct byte-to-tensor marshalling.
-/// </summary>
+/// <summary>Runs recordings through a preprocessing pipeline and saves the results.</summary>
 public class StreamBaker
 {
     private readonly PipelineFactory _buildPipeline;
     private const int BufferSize = 4096;
 
     /// <summary>
-    /// Factory delegate for instantiating signal processing pipelines per file.
+    /// Creates a new preprocessing pipeline. Pipelines are stateful, so each recording needs its own.
     /// </summary>
-    /// <returns>A tuple containing the initialized preprocessor and its base sample rate.</returns>
+    /// <returns>The pipeline and the sample rate of its input. The sample rate is not used.</returns>
     public delegate (IDataPreprocessor pipeline, float sampleRate) PipelineFactory();
 
-    /// <summary>
-    /// Initializes a new instance of the StreamBaker.
-    /// </summary>
-    /// <param name="pipelineFactory">The factory used to construct the preprocessing pipeline.</param>
+    /// <summary>Creates a baker.</summary>
+    /// <param name="pipelineFactory">Creates the pipeline for each recording.</param>
     public StreamBaker(PipelineFactory pipelineFactory)
     {
         ArgumentNullException.ThrowIfNull(pipelineFactory);
         _buildPipeline = pipelineFactory;
     }
 
-    /// <summary>
-    /// Reads a raw binary file, applies the zero-allocation preprocessing pipeline in chunks, and writes the output to disk.
-    /// Guarantees structural frame alignment across chunk boundaries.
-    /// </summary>
-    /// <param name="rawFilePath">The absolute path to the raw input stream.</param>
-    /// <param name="bakedFilePath">The absolute path where the processed stream will be saved.</param>
-    /// <param name="inputFeatureDim">The number of features per temporal frame in the raw data.</param>
+    /// <summary>Preprocesses one recording in chunks of up to 4096 frames.</summary>
+    /// <param name="rawFilePath">The recording to read.</param>
+    /// <param name="bakedFilePath">The file to write. Overwritten if it exists.</param>
+    /// <param name="inputFeatureDim">Number of features per frame in the recording.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="inputFeatureDim"/> is not positive.</exception>
+    /// <remarks>An incomplete frame at the end of the recording is ignored.</remarks>
     public async Task BakeStreamAsync(string rawFilePath, string bakedFilePath, int inputFeatureDim)
     {
         if (inputFeatureDim <= 0) throw new ArgumentOutOfRangeException(nameof(inputFeatureDim));
@@ -48,7 +42,6 @@ public class StreamBaker
 
         int bytesPerFrame = inputFeatureDim * sizeof(float);
         
-        // rent a buffer large enough to hold the requested frame count
         byte[] readBuffer = ArrayPool<byte>.Shared.Rent(BufferSize * bytesPerFrame);
         
         try
@@ -56,7 +49,7 @@ public class StreamBaker
             int remnantBytes = 0;
             int bytesRead;
 
-            // read into buffer span immediately following any leftover unaligned bytes
+            // append to the incomplete frame left over from the previous read
             while ((bytesRead = await reader.ReadAsync(readBuffer.AsMemory(remnantBytes))) > 0)
             {
                 int totalBytes = remnantBytes + bytesRead;
@@ -67,7 +60,6 @@ public class StreamBaker
 
                 if (framesInChunk == 0) continue;
 
-                // initialize empty chunk
                 using (var chunk = PipelineChunk.Rent(framesInChunk, inputFeatureDim))
                 {
                     chunk.DecodeRawNetworkBytes(readBuffer, 0, validBytesToProcess);

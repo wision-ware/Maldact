@@ -6,20 +6,20 @@ using TorchSharp;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// Provides extension methods for securely instantiating the correct training loop orchestration engine.
-/// </summary>
+/// <summary>Creates training loops from their configuration.</summary>
 public static class TrainingLoopBuilderExtensions
 {
     /// <summary>
-    /// Builds the algorithmic training loop based on the provided model specification and hyperparameters.
+    /// Creates the training loop for a model. If a random seed is configured, also seeds Torch's global random
+    /// generators.
     /// </summary>
-    /// <param name="config">The training configuration defining the training parameters.</param>
-    /// <param name="spec">Model specification defining the model topology and parameters.</param>
-    /// <returns>The fully initialized training loop.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the configuration or specification is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if required algorithm-specific nested configurations are missing.</exception>
-    /// <exception cref="NotSupportedException">For unsupported algorithms and unsupported tree ensemble types.</exception>
+    /// <param name="config">The training settings.</param>
+    /// <param name="spec">The model to train.</param>
+    /// <exception cref="InvalidOperationException">The specification has no parameters for its algorithm.</exception>
+    /// <exception cref="NotSupportedException">The algorithm or ensemble type is unknown.</exception>
+    /// <remarks>
+    /// Uses the CPU if CUDA is requested but unavailable. The seed is not passed on to the tree trainer.
+    /// </remarks>
     public static ITrainingLoop BuildLoop(
         this TrainingConfiguration config,
         ModelSpecification spec)

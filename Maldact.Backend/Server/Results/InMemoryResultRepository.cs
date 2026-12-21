@@ -2,9 +2,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.Server.Results;
 
-/// <summary>
-/// Provides a highly optimized, thread-safe, in-memory repository for storing and querying time-series inference results.
-/// </summary>
+/// <summary>Keeps results in memory, sorted by start time. Thread-safe.</summary>
 public sealed class InMemoryResultRepository : IResultRepository, IDisposable
 {
     private readonly List<ResultEntry> _entries = new();
@@ -22,10 +20,9 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
         _lock.EnterWriteLock();
         try
         {
-            // guarantee chronological integrity for the binary search layer
+            // queries use binary search, so keep the list sorted by start time
             var orderedResults = results.OrderBy(r => r.StartTime).ToArray();
 
-            // fast-path boundary check: if appending out of order compared to the tail, force a full sort
             bool requiresFullSort = _entries.Count > 0 && orderedResults[0].StartTime < _entries[^1].StartTime;
 
             _entries.AddRange(orderedResults);
@@ -37,7 +34,6 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
 
             foreach (var result in orderedResults)
             {
-                // safe upsert prevents duplicate ID crashes
                 _entriesDictionary[result.Id] = result;
             }
         }
@@ -70,7 +66,7 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
                 if (query.MaxTime.HasValue && entry.StartTime > query.MaxTime.Value)
                     break;
                 
-                // skip ghost entries purged by discrete deletes
+                // skip entries that DeleteAsync removed only from the dictionary
                 if (!_entriesDictionary.ContainsKey(entry.Id))
                     continue;
 
@@ -99,11 +95,10 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
         {
             if (_entries.Count == 0) return Task.CompletedTask;
 
-            // RemoveAll is O(N) but safely compacts both the list and the hash map
             _entries.RemoveAll(entry =>
             {
                 if (!_entriesDictionary.ContainsKey(entry.Id)) 
-                    return true; // purge existing ghosts
+                    return true; // already deleted by DeleteAsync
                 
                 bool isAfterMin = !query.MinTime.HasValue || entry.StartTime >= query.MinTime.Value;
                 bool isBeforeMax = !query.MaxTime.HasValue || entry.StartTime <= query.MaxTime.Value;
@@ -112,7 +107,7 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
                 if (isAfterMin && isBeforeMax && isClassMatch)
                 {
                     _entriesDictionary.Remove(entry.Id); 
-                    return true; // purge from list
+                    return true;
                 }
 
                 return false;
@@ -159,7 +154,7 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
         _lock.EnterReadLock();
         try
         {
-            // backtrack through the append-only log to bypass ghost entries
+            // skip entries that DeleteAsync removed only from the dictionary
             for (int i = _entries.Count - 1; i >= 0; i--)
             {
                 if (_entriesDictionary.ContainsKey(_entries[i].Id))
@@ -184,8 +179,8 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
         _lock.EnterWriteLock();
         try
         {
-            // avoids an O(N) List.Remove traversal. Leaves "ghosts" in the list 
-            // that are safely ignored by queries and purged during the next QueryDeleteAsync.
+            // only the dictionary entry is removed here, which avoids searching the list.
+            // The list entry is skipped by queries and removed by the next QueryDeleteAsync.
             foreach (var id in resultIds)
             {
                 _entriesDictionary.Remove(id);
@@ -224,7 +219,6 @@ public sealed class InMemoryResultRepository : IResultRepository, IDisposable
         _lock.EnterReadLock();
         try
         {
-            // thread-safe read
             return Task.FromResult(_entriesDictionary.Count);
         }
         finally

@@ -35,7 +35,7 @@ public class ResamplerTests
 
         sut.Process(chunk);
 
-        // State should remain strictly Initial, and arrays perfectly match
+        // the chunk is not touched if the rates are equal
         chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 1f, 2f });
     }
 

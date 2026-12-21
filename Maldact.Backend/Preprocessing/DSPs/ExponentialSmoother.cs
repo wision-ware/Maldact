@@ -4,20 +4,13 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Preprocessing.DSPs;
 
-/// <summary>
-/// Applies Exponential Moving Average (EMA) smoothing to a continuous stream of data chunks.
-/// Maintains state between chunks to ensure seamless temporal smoothing.
-/// </summary>
+/// <summary>Smooths each feature with an exponential moving average.</summary>
 public class ExponentialSmoother : IDataPreprocessor
 {
-    /// <summary>
-    /// The expected number of features per time step in the input stream.
-    /// </summary>
+    /// <inheritdoc />
     public int InputDimension { get; }
     
-    /// <summary>
-    /// The number of features per time step after processing. Matches InputDimension.
-    /// </summary>
+    /// <inheritdoc />
     public int OutputDimension { get; }
 
     private readonly float _gamma;
@@ -26,13 +19,14 @@ public class ExponentialSmoother : IDataPreprocessor
     private readonly float[] _previousSmoothed;
     private bool _isInitialized = false;
 
-    /// <summary>
-    /// Initializes a new instance of the ExponentialSmoother.
-    /// </summary>
-    /// <param name="dimension">The number of features in each time step.</param>
-    /// <param name="windowSize">The effective window size used to calculate the default gamma factor.</param>
-    /// <param name="gamma">An optional explicit smoothing factor between 0 and 1. If null, calculated from windowSize.</param>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if gamma is not between 0 and 1.</exception>
+    /// <summary>Creates a smoother.</summary>
+    /// <param name="dimension">Number of features per timestep.</param>
+    /// <param name="windowSize">
+    /// Effective window in timesteps. Sets the weight to 2 / (windowSize + 1) if <paramref name="gamma"/> is
+    /// <see langword="null"/>.
+    /// </param>
+    /// <param name="gamma">Weight of the newest value, from 0 to 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="gamma"/> is outside 0 to 1.</exception>
     public ExponentialSmoother(int dimension, int windowSize, float? gamma = null)
     {
         if (gamma is < 0f or > 1f)
@@ -46,10 +40,7 @@ public class ExponentialSmoother : IDataPreprocessor
         _previousSmoothed = new float[InputDimension];
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of time-series data, applying exponential smoothing via zero-allocation memory pooling.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -60,7 +51,7 @@ public class ExponentialSmoother : IDataPreprocessor
 
         int startIndex = 0;
 
-        // branchless unswitching: handle absolute first frame uniquely
+        // the first frame passes through unchanged
         if (!_isInitialized)
         {
             for (int f = 0; f < InputDimension; f++)
@@ -73,7 +64,6 @@ public class ExponentialSmoother : IDataPreprocessor
             startIndex = 1;
         }
 
-        // hot path: linear memory access, pure math, zero branching
         for (int t = startIndex; t < timeSteps; t++)
         {
             int offset = t * InputDimension;

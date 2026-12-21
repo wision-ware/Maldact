@@ -1,14 +1,9 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// Defines the contract for transforming raw memory windows into flat ML tensors.
-/// </summary>
+/// <summary>Converts labeled windows into the layout a model expects.</summary>
 public interface ILabeledBatchFormatter
 {
-    /// <summary>
-    /// Formats a raw batch of chronological windows into flattened 1D arrays matching specific tensor shapes.
-    /// </summary>
-    /// <param name="rawBatch">The chronological list of raw memory windows.</param>
-    /// <returns>A formatted labeled batch ready for ML ingestion.</returns>
+    /// <summary>Combines windows into one batch.</summary>
+    /// <param name="rawBatch">The windows. All must have the same number of timesteps and features.</param>
     FormattedLabeledBatch Format(IReadOnlyList<RawTrainingWindow> rawBatch);
 }

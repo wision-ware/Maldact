@@ -6,9 +6,6 @@ namespace Maldact.Tests.BackendTests.ServerTests.StreamingTests;
 
 public class StreamingSlotTests
 {
-    /// <summary>
-    /// Proves that missing repository dependencies violently fail slot instantiation.
-    /// </summary>
     [Fact]
     public void StreamingSlot_NullRepository_ThrowsArgumentNullException()
     {
@@ -16,9 +13,6 @@ public class StreamingSlotTests
             .Should().Throw<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Verifies the atomic exclusivity of the slot state machine.
-    /// </summary>
     [Fact]
     public void StreamingSlot_TryActivate_LocksAtomicallyAndRejectsDuplicates()
     {
@@ -27,7 +21,7 @@ public class StreamingSlotTests
 
         // act
         bool firstActivation = slot.TryActivate("192.168.1.100");
-        bool secondActivation = slot.TryActivate("10.0.0.5"); // simulate concurrent hijack attempt
+        bool secondActivation = slot.TryActivate("10.0.0.5");
 
         // assert
         firstActivation.Should().BeTrue();
@@ -38,9 +32,6 @@ public class StreamingSlotTests
         slot.ConnectedAt.Should().NotBeNull();
     }
 
-    /// <summary>
-    /// Ensures that deactivating an active slot correctly records the termination timestamp and locks out future use.
-    /// </summary>
     [Fact]
     public void StreamingSlot_Deactivate_TransitionsToInactiveWithTimestamp()
     {
@@ -56,13 +47,10 @@ public class StreamingSlotTests
         slot.DisconnectedAt.Should().NotBeNull();
         slot.DisconnectedAt.Should().BeOnOrAfter(slot.ConnectedAt!.Value);
 
-        // a defunct slot should never be reactivated
+        // an inactive slot can't be activated again
         slot.TryActivate("127.0.0.1").Should().BeFalse();
     }
     
-    /// <summary>
-    /// Localized trace stub to verify persistence routing.
-    /// </summary>
     private class StubResultRepository : IResultRepository
     {
         public List<ResultEntry[]> SavedBatches { get; } = new();
@@ -73,7 +61,7 @@ public class StreamingSlotTests
             return Task.CompletedTask;
         }
 
-        // bypass all other interface methods (not invoked by the ingestion loop)
+        // not used by the slot
         public Task<ResultEntry[]> GetAsync(string[] resultIds) => throw new NotImplementedException();
         public Task<ResultEntry?> GetLatestAsync() => throw new NotImplementedException();
         public Task DeleteAsync(string[] resultIds) => throw new NotImplementedException();

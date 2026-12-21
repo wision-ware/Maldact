@@ -5,9 +5,9 @@ using Maldact.Core.Server.Authentication;
 namespace Maldact.Tests.ClientTests.IndexingTests;
 
 /// <summary>
-/// Verifies the safe local storage manipulation and environment isolation of the global state managers.
+/// Tests <see cref="GlobalConfigurationIndexManager"/> and <see cref="GlobalConnectionStateIndexManager"/>.
 /// </summary>
-[Collection("Integration")] // prevents concurrent I/O collisions if multiple test classes hit the manager
+[Collection("Integration")] // the managers share global state
 public class GlobalIndexingManagerTests : IClassFixture<TestEnvironmentFixture>
 {
     private readonly TestEnvironmentFixture _fixture;

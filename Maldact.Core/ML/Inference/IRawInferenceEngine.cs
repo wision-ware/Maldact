@@ -3,16 +3,15 @@ using Maldact.Core.Data;
 namespace Maldact.Core.ML.Inference;
 
 /// <summary>
-/// Defines the contract for an underlying machine learning model that processes raw feature frames into probability distributions.
+/// Runs a model on preprocessed frames. Buffers frames between calls until a full window is available.
 /// </summary>
 public interface IRawInferenceEngine : IDisposable
 {
     /// <summary>
-    /// Classifies a sequential window of preprocessed feature data into class probabilities.
-    /// Safely transitions the pipeline chunk to the <see cref="ChunkState.Inferred"/> state.
+    /// Replaces the chunk's contents with class probabilities and moves it to <see cref="ChunkState.Inferred"/>.
     /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier containing the preprocessed features.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the chunk is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if the chunk is not in a valid state for inference.</exception>
+    /// <param name="chunk">A chunk of preprocessed frames.</param>
+    /// <exception cref="InvalidOperationException">The chunk has already passed inference.</exception>
+    /// <remarks>The number of output frames depends on how many windows the chunk completes, and may be zero.</remarks>
     void Classify(PipelineChunk chunk);
 }

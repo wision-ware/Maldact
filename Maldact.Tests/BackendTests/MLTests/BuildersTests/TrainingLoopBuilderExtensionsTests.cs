@@ -6,9 +6,7 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the defensive routing, instantiation, and property binding of the training loop builder.
-/// </summary>
+/// <summary>Tests <see cref="TrainingLoopBuilderExtensions"/>.</summary>
 public class TrainingLoopBuilderExtensionsTests
 {
     [Fact]

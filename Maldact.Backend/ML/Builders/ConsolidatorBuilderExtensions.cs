@@ -6,20 +6,14 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// Provides extension methods to construct stateful temporal consolidators from configuration DTOs.
-/// </summary>
+/// <summary>Creates consolidators from their configuration.</summary>
 public static class ConsolidatorBuilderExtensions
 {
-    /// <summary>
-    /// Builds the temporal consolidator engine based on the provided configuration strategy.
-    /// </summary>
-    /// <param name="configuration">The polymorphic configuration payload defining the consolidation strategy.</param>
-    /// <param name="sessionStartTime">The absolute chronological origin point of the stream.</param>
-    /// <returns>An initialized consolidator ready to process probability frames.</returns>
-    /// <exception cref="ArgumentNullException">Throws if configuration is null.</exception>
-    /// <exception cref="ArgumentException">Throws if configuration is invalid.</exception>
-    /// <exception cref="NotSupportedException">Throws if there is an unsupported configuration type being used.</exception>
+    /// <summary>Creates the consolidator that a configuration describes.</summary>
+    /// <param name="configuration">The consolidator's parameters.</param>
+    /// <param name="sessionStartTime">Time of the stream's first frame.</param>
+    /// <exception cref="ArgumentException">The configuration has no class names.</exception>
+    /// <exception cref="NotSupportedException">The configuration type is unknown.</exception>
     public static IResultConsolidator BuildConsolidator(
         this ConsolidatorConfiguration configuration, 
         StreamTime sessionStartTime)

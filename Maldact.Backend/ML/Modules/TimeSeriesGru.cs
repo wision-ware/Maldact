@@ -5,24 +5,20 @@ using TorchSharp.Modules;
 using static TorchSharp.torch;
 using static TorchSharp.torch.nn;
 
-/// <summary>
-/// A Gated Recurrent Unit (GRU) network tailored for time-series sequence classification.
-/// Expects spatially aligned sequences where batches are the leading dimension.
-/// </summary>
+/// <summary>A GRU network that predicts classes for every timestep, followed by a linear layer.</summary>
 public class TimeSeriesGru : Module<Tensor, Tensor>
 {
     private readonly GRU _gru;
     private readonly Module<Tensor, Tensor> _classifier;
 
-    /// <summary>
-    /// Initializes a new instance of the TimeSeriesGru.
-    /// </summary>
-    /// <param name="name">The registered name of the module in the Torch computation graph.</param>
-    /// <param name="inputDimension">The number of features per temporal frame.</param>
-    /// <param name="hiddenSize">The dimension of the recurrent hidden state.</param>
-    /// <param name="numLayers">The number of stacked GRU layers.</param>
-    /// <param name="numClasses">The final number of classification targets.</param>
-    /// <param name="dropout">The dropout probability applied between stacked GRU layers.</param>
+    /// <summary>Creates an untrained network.</summary>
+    /// <param name="name">Name of the Torch module.</param>
+    /// <param name="inputDimension">Number of features per timestep.</param>
+    /// <param name="hiddenSize">Size of the hidden state.</param>
+    /// <param name="numLayers">Number of stacked GRU layers.</param>
+    /// <param name="numClasses">Number of classes.</param>
+    /// <param name="dropout">Dropout probability between stacked layers.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive.</exception>
     public TimeSeriesGru(
         string name, 
         int inputDimension, 
@@ -39,30 +35,25 @@ public class TimeSeriesGru : Module<Tensor, Tensor>
             inputSize: inputDimension, 
             hiddenSize: hiddenSize, 
             numLayers: numLayers, 
-            batchFirst: true, // aligns with [Batch, Sequence, Features] formatting
+            batchFirst: true,
             dropout: dropout);
         
         _classifier = Linear(hiddenSize, numClasses);
 
-        // registers sub-modules for autograd parameter tracking
         RegisterComponents();
     }
 
-    /// <summary>
-    /// Executes the forward pass of the network.
-    /// </summary>
-    /// <param name="input">The input tensor, formatted as [Batch, Sequence, Features].</param>
-    /// <returns>The predicted class logits, formatted as [Batch, Sequence, Classes].</returns>
+    /// <summary>Runs the network, starting from a zero hidden state.</summary>
+    /// <param name="input">A tensor of shape [batch, timesteps, features].</param>
+    /// <returns>Logits of shape [batch, timesteps, classes].</returns>
     public override Tensor forward(Tensor input)
     {
-        // the default c# overload handles the null hidden state zero-initialization automatically
         var (gruOutput, hiddenState) = _gru.forward(input); 
 
-        // explicitly trap both unmanaged pointers to prevent c++ memory leaks
+        // both tensors hold native memory
         using var _ = hiddenState;
         using var __ = gruOutput;
 
-        // return un-disposed tensor to allow the loss function to trace the computation graph
         return _classifier.forward(gruOutput);
     }
 }

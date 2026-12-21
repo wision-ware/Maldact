@@ -14,9 +14,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Centralizes the heavy cryptographic and networking boilerplate required to spin up isolated control protocol test contexts.
-/// </summary>
+/// <summary>Creates the sessions and dependencies that control protocol tests need.</summary>
 internal static class ControlProtocolTestFactory
 {
     public static (CommandLineConfiguration Config, CommandResultCapture Output, CommandResultCapture Error) BuildConfig(Command command)

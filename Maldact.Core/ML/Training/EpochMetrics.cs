@@ -1,14 +1,12 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// Encapsulates the performance data and state of a single training iteration.
-/// </summary>
-/// <param name="Epoch">The current 1-based epoch number.</param>
-/// <param name="MaxEpochs">The total number of epochs scheduled for the training run.</param>
-/// <param name="TrainLoss">The average loss computed over the training batches.</param>
-/// <param name="ValLoss">The average loss computed over the validation batches.</param>
-/// <param name="PatienceElapsed">The number of consecutive epochs without validation improvement.</param>
-/// <param name="MaxPatience">The early stopping threshold.</param>
+/// <summary>Progress of training after one epoch.</summary>
+/// <param name="Epoch">Number of the epoch, starting from 1.</param>
+/// <param name="MaxEpochs">Maximum number of epochs.</param>
+/// <param name="TrainLoss">Mean loss over the training batches.</param>
+/// <param name="ValLoss">Mean loss over the validation batches.</param>
+/// <param name="PatienceElapsed">Epochs since the validation loss last improved.</param>
+/// <param name="MaxPatience">Number of such epochs after which training stops.</param>
 public sealed record EpochMetrics(
     int Epoch, 
     int MaxEpochs, 

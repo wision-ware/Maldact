@@ -10,16 +10,14 @@ using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.Tests.ClientTests.NetworkingTests;
 
-/// <summary>
-/// Verifies the TLS connection lifecycle, persistent stream reading boundaries, and TCP error handling.
-/// </summary>
+/// <summary>Tests <see cref="ControlClient"/>.</summary>
 public class ControlClientTests
 {
    
     [Fact]
     public async Task ConnectAsync_CancellationRequested_ThrowsOperationCanceledException()
     {
-        // arrange - use a non-routable IP to force a guaranteed connection hang
+        // arrange - nothing answers at this address, so connecting never completes
         using var cts = new CancellationTokenSource();
         cts.Cancel(); 
 
@@ -62,7 +60,7 @@ public class ControlClientTests
         // act
         var commandTask = client.SendCommandAsync(new ServerCommand("results list"));
         
-        // formats exact atomic payload structure the production backend emits
+        // same format as the real server
         var fullResponse = $"ERROR: Exception{Environment.NewLine}[PAYLOAD START]{Environment.NewLine}line 1{Environment.NewLine}line 2{Environment.NewLine}[PAYLOAD END]{Environment.NewLine}";
         await serverStream.WriteAsync(Encoding.UTF8.GetBytes(fullResponse));
         
@@ -74,9 +72,7 @@ public class ControlClientTests
         response.Payload.Should().Contain("line 2");
     }
     
-    /// <summary>
-    /// A lightweight, disposable TLS server dedicated to safely testing client network loops without mock fragility.
-    /// </summary>
+    /// <summary>A TLS server on the loopback interface with scripted responses.</summary>
     private class EphemeralTlsServer : IAsyncDisposable
     {
         private readonly TcpListener _listener;

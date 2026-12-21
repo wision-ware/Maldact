@@ -6,22 +6,16 @@ using Maldact.Core.Server;
 
 namespace Maldact.Backend.Server.ControlProtocol.Commands;
 
-/// <summary>
-/// Defines the strictly hierarchical control protocol commands for interacting with result repositories.
-/// </summary>
+/// <summary>The <c>results</c> commands, which read and delete the results of the session's access key.</summary>
 internal class ResultsCommands : CommandWrapper
 {
     private const string RepositoryNotFound = "No existing result repository found!";
 
-    /// <summary>
-    /// Gets the root command node for the results tree.
-    /// </summary>
+    /// <inheritdoc />
     public sealed override Command Command { get; protected set; }
 
-    /// <summary>
-    /// Initializes a new instance of the results command tree bound to a specific session context.
-    /// </summary>
-    /// <param name="context">The execution context for the current session.</param>
+    /// <summary>Creates the commands.</summary>
+    /// <param name="context">The session that the commands act on.</param>
     public ResultsCommands(SessionContext context) : base(context)
     {
         var latest = new Command("latest", "Fetch the most recent result.");
@@ -39,7 +33,6 @@ internal class ResultsCommands : CommandWrapper
         };
         delete.SetAction(p => ExecuteAsync(p, DeleteHandler));
         
-        // explicit arrays ensure descriptions are preserved in the CLI help system
         var minOption = new Option<string?>("--min-timestamp", "-m", "--min")
         {
             Description = "The minimum timestamp threshold."
@@ -77,7 +70,7 @@ internal class ResultsCommands : CommandWrapper
     }
 
     /// <summary>
-    /// A centralized execution pipeline that guards all repository commands with strict authentication and null checks.
+    /// Runs a handler with the slot of the session's access key, and writes failures to the error output.
     /// </summary>
     private async Task ExecuteAsync(ParseResult parseResult, Func<ParseResult, StreamingSlot, Task> internalHandler)
     {

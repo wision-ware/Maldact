@@ -1,14 +1,10 @@
 namespace Maldact.Core.ML.Consolidation.Tuning;
 
-/// <summary>
-/// Defines a stateful hyperparameter optimization strategy that yields sequential consolidator configurations for evaluation.
-/// </summary>
+/// <summary>Proposes consolidators to evaluate during tuning.</summary>
 public interface IConsolidatorOptimizer
 {
-    /// <summary>
-    /// Ingests the evaluation score of the previously yielded consolidator and suggests the next optimal configuration.
-    /// </summary>
-    /// <param name="score">The evaluation metric of the last iteration, or null if initializing.</param>
-    /// <returns>An instantiated consolidator ready for evaluation, or null if the optimization has completed.</returns>
+    /// <summary>Gets the next candidate.</summary>
+    /// <param name="score">Score of the previous candidate, or <see langword="null"/> on the first call.</param>
+    /// <returns>The next candidate, or <see langword="null"/> when the search is finished.</returns>
     ITunableResultConsolidator? SuggestNext(float? score);
 }

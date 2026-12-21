@@ -2,15 +2,13 @@ using System.Collections.Immutable;
 
 namespace Maldact.Backend.Diagnostics;
 
-/// <summary>
-/// Encapsulates a strictly immutable, point-in-time snapshot of the server's health, memory footprint, and active sessions.
-/// </summary>
-/// <param name="ServerStartTime">The timestamp when the server process was initialized.</param>
-/// <param name="ActiveStreamingSessions">The current count of actively connected telemetry streams.</param>
-/// <param name="HangingRepositories">The count of allocated data repositories lacking an active network connection.</param>
-/// <param name="TotalCachedResults">The aggregate number of machine learning results currently held in managed memory.</param>
-/// <param name="EstimatedMemoryUsageBytes">The estimated heap byte footprint of the server cache.</param>
-/// <param name="Sessions">The detailed state snapshots of all tracked slots.</param>
+/// <summary>A snapshot of the server's streams and stored results.</summary>
+/// <param name="ServerStartTime">When the server started.</param>
+/// <param name="ActiveStreamingSessions">Number of streams currently receiving data.</param>
+/// <param name="HangingRepositories">Number of result repositories without an active stream.</param>
+/// <param name="TotalCachedResults">Number of results in memory, across all repositories.</param>
+/// <param name="EstimatedMemoryUsageBytes">Rough memory used by the stored results.</param>
+/// <param name="Sessions">Details of every slot that a client has connected to.</param>
 public sealed record ServerDiagnosticMetrics(
     DateTimeOffset ServerStartTime,
     int ActiveStreamingSessions,
@@ -20,6 +18,7 @@ public sealed record ServerDiagnosticMetrics(
     IReadOnlyList<StreamDiagnostic> Sessions)
 {
     /// <inheritdoc />
+    /// <remarks>Compares <see cref="Sessions"/> element by element.</remarks>
     public bool Equals(ServerDiagnosticMetrics? other)
     {
         if (ReferenceEquals(null, other)) return false;
@@ -30,7 +29,7 @@ public sealed record ServerDiagnosticMetrics(
                HangingRepositories == other.HangingRepositories &&
                TotalCachedResults == other.TotalCachedResults &&
                EstimatedMemoryUsageBytes == other.EstimatedMemoryUsageBytes &&
-               Sessions.SequenceEqual(other.Sessions); // enforces true structural equality
+               Sessions.SequenceEqual(other.Sessions);
     }
 
     /// <inheritdoc />
@@ -43,7 +42,6 @@ public sealed record ServerDiagnosticMetrics(
         hash.Add(TotalCachedResults);
         hash.Add(EstimatedMemoryUsageBytes);
         
-        // order-dependent hashing for sequence
         foreach (var session in Sessions)
             hash.Add(session);
             

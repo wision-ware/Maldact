@@ -5,9 +5,7 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the defensive routing and instantiation of TorchSharp native modules.
-/// </summary>
+/// <summary>Tests <see cref="TorchModuleBuilderExtensions"/>.</summary>
 public class TorchModuleBuilderExtensionsTests
 {
     private const string DefaultName = "TestModule";

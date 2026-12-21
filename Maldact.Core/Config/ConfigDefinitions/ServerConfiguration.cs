@@ -2,38 +2,28 @@ namespace Maldact.Core.Config.ConfigDefinitions;
 
 using System.ComponentModel.DataAnnotations;
 
-/// <summary>
-/// Defines the network, security, and operational boundaries of the server runtime.
-/// </summary>
+/// <summary>Settings of a server instance: its identity, access keys, and result retention.</summary>
 public record ServerConfiguration
 {
-    /// <summary>
-    /// Gets the globally unique identifier for this specific node.
-    /// </summary>
+    /// <summary>Name that identifies this server.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "ServerId is required to uniquely identify this node.")]
     public string ServerId { get; init; } = string.Empty;
     
     /// <summary>
-    /// Gets the collection of raw string keys granted administrative privileges.
+    /// Keys with full access, including stopping the server. A key must not also appear in <see cref="UserKeys"/>.
     /// </summary>
     [Required]
     public HashSet<string> AdminKeys { get; init; } = new();
 
-    /// <summary>
-    /// Gets the collection of raw string keys granted standard user privileges.
-    /// </summary>
+    /// <summary>Keys that can stream data and manage their own results.</summary>
     [Required]
     public HashSet<string> UserKeys { get; init; } = new();
     
-    /// <summary>
-    /// Gets the maximum number of results to retain in memory before purging the oldest entries.
-    /// </summary>
+    /// <summary>Maximum number of results to keep in memory. Not enforced yet.</summary>
     [Range(1, int.MaxValue, ErrorMessage = "Backlog count must be a valid positive number.")]
     public int? MaxResultBacklogCount { get; init; } = 10000;
 
-    /// <summary>
-    /// Gets the maximum chronological age of a result in memory before it is purged.
-    /// </summary>
+    /// <summary>Maximum age of a result in minutes. Not enforced yet.</summary>
     [Range(1, int.MaxValue)]
     public int? MaxResultRetentionMinutes { get; init; } = 60;
 }

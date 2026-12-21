@@ -1,15 +1,9 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// A representation of a flattened tensor batch intended for supervised learning.
-/// Appends ground truth target tensors to the base feature payload.
-/// </summary>
+/// <summary>A batch of model input together with its training targets.</summary>
 public record FormattedLabeledBatch : FormattedBatch
 {
-    /// <summary>
-    /// A static singleton representing a null or empty labeled batch.
-    /// Hides the base Empty property to return the correctly typed subclass.
-    /// </summary>
+    /// <summary>A batch with no data.</summary>
     public new static FormattedLabeledBatch Empty { get; } = new FormattedLabeledBatch
     {
         FlattenedFeatures = [],
@@ -18,13 +12,9 @@ public record FormattedLabeledBatch : FormattedBatch
         TargetShape = []
     };
 
-    /// <summary>
-    /// The contiguous 1D memory array holding all ground truth target data.
-    /// </summary>
+    /// <summary>The target values: 1 where a class is present, 0 elsewhere.</summary>
     public required float[] FlattenedTargets { get; init; }
     
-    /// <summary>
-    /// The N-dimensional shape required to reconstruct the target tensor.
-    /// </summary>
+    /// <summary>The tensor shape of the targets.</summary>
     public required long[] TargetShape { get; init; }
 }

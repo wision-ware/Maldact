@@ -2,20 +2,16 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Training.BatchFormatting;
 
-/// <summary>
-/// Formats raw time-series windows into 3D sequence tensors specifically tailored for 
-/// Gated Recurrent Unit (GRU) or Long Short-Term Memory (LSTM) neural networks.
-/// </summary>
+/// <summary>Formats training windows into batches for the GRU, with one target per timestep and class.</summary>
 public class GruLabeledBatchFormatter : ILabeledBatchFormatter
 {
     private readonly string[] _classes;
     private readonly double _windowDurationMs;
 
-    /// <summary>
-    /// Initializes a new instance of the GruLabeledBatchFormatter.
-    /// </summary>
-    /// <param name="classes">The array of classification labels.</param>
-    /// <param name="windowDuration">The fixed temporal duration of every window in the batch.</param>
+    /// <summary>Creates a formatter.</summary>
+    /// <param name="classes">Class names, in the order of the model's outputs.</param>
+    /// <param name="windowDuration">Duration of every window.</param>
+    /// <exception cref="ArgumentException"><paramref name="classes"/> is empty.</exception>
     public GruLabeledBatchFormatter(string[] classes, TimeSpan windowDuration)
     {
         ArgumentNullException.ThrowIfNull(classes);
@@ -25,16 +21,15 @@ public class GruLabeledBatchFormatter : ILabeledBatchFormatter
         _windowDurationMs = windowDuration.TotalMilliseconds;
     }
 
-    /// <summary>
-    /// Flattens a batch of 2D windows into contiguous 1D memory arrays representing 3D tensors.
-    /// Shape: [BatchSize, SequenceLength, FeatureDimension].
-    /// </summary>
-    /// <param name="rawBatch">The list of raw training windows to format.</param>
-    /// <returns>A formatted batch containing the flattened features, targets, and their 3D shapes.</returns>
+    /// <inheritdoc />
+    /// <returns>
+    /// Features of shape [batch, timesteps, features] and targets of shape [batch, timesteps, classes].
+    /// </returns>
+    /// <exception cref="InvalidOperationException">The windows differ in size.</exception>
     public FormattedLabeledBatch Format(IReadOnlyList<RawTrainingWindow> rawBatch)
     {
         ArgumentNullException.ThrowIfNull(rawBatch);
-        if (rawBatch.Count == 0) return FormattedLabeledBatch.Empty; // requires adding an Empty static property to FormattedLabeledBatch
+        if (rawBatch.Count == 0) return FormattedLabeledBatch.Empty;
 
         var batchSize = rawBatch.Count;
         var seqLen = rawBatch[0].Features.Length;
@@ -47,7 +42,6 @@ public class GruLabeledBatchFormatter : ILabeledBatchFormatter
         {
             var window = rawBatch[b];
 
-            // fail-fast structural validation to prevent memory corruption and silent tensor dimension errors
             if (window.Features.Length != seqLen)
                 throw new InvalidOperationException($"Jagged batch detected: Window {b} has {window.Features.Length} timesteps, expected {seqLen}.");
 
@@ -56,7 +50,6 @@ public class GruLabeledBatchFormatter : ILabeledBatchFormatter
                 if (window.Features[s].Length != featureDim)
                     throw new InvalidOperationException($"Jagged batch detected: Window {b}, step {s} has {window.Features[s].Length} features, expected {featureDim}.");
 
-                // modern span copy avoids bounds checking overhead in hot loops
                 window.Features[s].AsSpan().CopyTo(
                     flatFeatures.AsSpan((b * seqLen * featureDim) + (s * featureDim), featureDim)
                 );

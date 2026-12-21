@@ -6,15 +6,13 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config;
 
-/// <summary>
-/// Shared baseline settings options for master index inspection command.
-/// </summary>
+/// <summary>Arguments of <c>config list</c>.</summary>
 public sealed class ConfigListSettings : GlobalCommandSettings
 {
 }
 
 /// <summary>
-/// Renders a diagnostic overview table of all registered system configuration states alongside active structural validation flags.
+/// The <c>config list</c> command: shows the path of each registered configuration file and whether it is valid.
 /// </summary>
 public sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
 {
@@ -34,7 +32,6 @@ public sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
         table.AddColumn("[bold grey]File Path[/]");
         table.AddColumn("[bold grey]Status[/]");
 
-        // populate configuration components systematically using embedded generic runtime schema checks
         AddDiagnosticRow<ServerConfiguration>(table, "Server Configuration", index.ServerConfigurationPath);
         AddDiagnosticRow<PreprocessingContract>(table, "Preprocessing Contract", index.PreprocessingContractPath);
         AddDiagnosticRow<TrainingConfiguration>(table, "Training Configuration", index.TrainingConfigurationPath);
@@ -54,7 +51,6 @@ public sealed class ConfigListCommand : AsyncCommand<ConfigListSettings>
 
         string resolvedPath = Path.GetFileName(path);
         
-        // cross-reference index state against active disk content
         if (!File.Exists(path))
         {
             table.AddRow(componentName, $"[grey]{resolvedPath}[/]", "[bold yellow]NOT FOUND[/]");

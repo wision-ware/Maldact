@@ -6,10 +6,7 @@ using Maldact.Core.ML.Consolidation.Tuning;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests.TuningTests.OptimizersTests.BruteForceTests;
 
-/// <summary>
-/// Verifies the mathematical permutation generation, formula derivations, and exhaustion mechanics 
-/// of the brute-force hyperparameter grid search optimizers.
-/// </summary>
+/// <summary>Tests the brute-force optimizers.</summary>
 public class BruteForceGridOptimizerTests
 {
     private const double StandardFrameRateHz = 10.0;

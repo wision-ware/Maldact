@@ -6,9 +6,7 @@ using Maldact.Tests.ClientTests.IndexingTests;
 
 namespace Maldact.Tests.CommonTests.ConfigurationTests.JsonConfigurationTests;
 
-/// <summary>
-/// Verifies the atomic file I/O and strict data validation of the JSON configuration provider.
-/// </summary>
+/// <summary>Tests <c>JsonConfigurationProvider</c>.</summary>
 public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixture>
 {
     private readonly TestEnvironmentFixture _fixture;
@@ -18,9 +16,6 @@ public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixtu
         _fixture = fixture;
     }
 
-    /// <summary>
-    /// Proves that a valid configuration file on disk is successfully deserialized and loaded into memory.
-    /// </summary>
     [Fact]
     public void Constructor_ValidFile_LoadsAndValidatesConfig()
     {
@@ -38,9 +33,6 @@ public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixtu
         provider.Config.Host.Should().Be("localhost");
     }
 
-    /// <summary>
-    /// Verifies that loading a file with missing required fields or out-of-range values throws immediately.
-    /// </summary>
     [Fact]
     public void Constructor_InvalidFile_ThrowsInvalidOperationException()
     {
@@ -55,9 +47,6 @@ public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixtu
             .WithMessage("*validation failed*");
     }
 
-    /// <summary>
-    /// Ensures developers cannot bypass schema rules by pushing bad data through the Update method.
-    /// </summary>
     [Fact]
     public void Update_InvalidConfig_RejectsMutation()
     {
@@ -73,13 +62,10 @@ public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixtu
             .Should().Throw<InvalidOperationException>()
             .WithMessage("*validation failed*");
             
-        // ensure state remained untainted
+        // the old configuration is kept
         provider.Config.Port.Should().Be(8080);
     }
 
-    /// <summary>
-    /// Proves that Flush accurately writes the in-memory state to disk utilizing the atomic swap strategy.
-    /// </summary>
     [Fact]
     public void Flush_ValidState_WritesToDiskAtomically()
     {
@@ -103,9 +89,7 @@ public class JsonConfigurationProviderTests : IClassFixture<TestEnvironmentFixtu
 
     // --- SETUP STUBS ---
 
-    /// <summary>
-    /// A lightweight stub to mathematically prove DataAnnotation validation pipelines work in the provider.
-    /// </summary>
+    /// <summary>A configuration with validation rules.</summary>
     public class TestConfig
     {
         [Required]

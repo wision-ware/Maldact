@@ -6,28 +6,18 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Packaging;
 
-/// <summary>
-/// Encapsulates the complete required state for deploying a trained model into the inference engine.
-/// </summary>
+/// <summary>A trained model with everything needed to run it on a server.</summary>
 public record DeploymentArtifact
 {
-    /// <summary>
-    /// Gets the topological configuration and metadata of the underlying model architecture.
-    /// </summary>
+    /// <summary>The model's architecture and windowing.</summary>
     public required ModelSpecification Specification { get; init; }
 
-    /// <summary>
-    /// Gets the preprocessing pipeline required to process raw data for this model.
-    /// </summary>
+    /// <summary>The preprocessing that the model was trained with.</summary>
     public required PreprocessingContract Contract { get; init; }
 
-    /// <summary>
-    /// Gets the binary parameter weights representing the learned state.
-    /// </summary>
+    /// <summary>The trained parameters.</summary>
     public required IModelParameters Parameters { get; init; }
 
-    /// <summary>
-    /// Gets the configuration detailing how sequence predictions are aggregated into results.
-    /// </summary>
+    /// <summary>The consolidator found by tuning.</summary>
     public required ConsolidatorConfiguration ConsolidatorConfiguration { get; init; }
 }

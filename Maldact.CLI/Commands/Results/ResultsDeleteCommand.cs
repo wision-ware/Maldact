@@ -9,21 +9,15 @@ using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.CLI.Commands.Results;
 
-/// <summary>
-/// Settings to specify discrete inference event logs for deletion.
-/// </summary>
+/// <summary>Arguments of <c>results delete</c>.</summary>
 public sealed class ResultsDeleteSettings : GlobalCommandSettings
 {
-    /// <summary>
-    /// Gets the discrete server event identification strings.
-    /// </summary>
+    /// <summary>IDs of the results to delete.</summary>
     [CommandArgument(0, "[result-ids]")]
     public string[] ResultIds { get; init; } = [];
 }
 
-/// <summary>
-/// Removes specific detection events from the remote server by their IDs.
-/// </summary>
+/// <summary>The <c>results delete</c> command: deletes results by ID.</summary>
 public sealed class ResultsDeleteCommand : BaseResultsCommand<ResultsDeleteSettings>
 {
     /// <inheritdoc />

@@ -7,14 +7,10 @@ using Moq;
 
 namespace Maldact.Tests.BackendTests.MLTests.TrainingTests.DataTests;
 
-/// <summary>
-/// Verifies the physical byte-marshaling and offline zero-allocation tensor processing logic of the StreamBaker.
-/// </summary>
+/// <summary>Tests <see cref="StreamBaker"/>.</summary>
 public class StreamBakerTests
 {
-    /// <summary>
-    /// Lightweight IDisposable wrapper to safely manage physical disk state during testing.
-    /// </summary>
+    /// <summary>A temporary directory that is deleted on disposal.</summary>
     private class TempDirectory : IDisposable
     {
         public string DirectoryPath { get; }
@@ -103,14 +99,14 @@ public class StreamBakerTests
 
         int framesProcessed = 0;
 
-        // mock pipeline adds 10 to every float via zero-allocation span processing
+        // the pipeline adds 10 to every value
         var mockPipeline = new Mock<IDataPreprocessor>();
         mockPipeline.Setup(p => p.Process(It.IsAny<PipelineChunk>()))
             .Callback<PipelineChunk>(chunk =>
             {
                 ReadOnlySpan<float> input = chunk.CurrentData;
                 
-                // capture structural count before chunk is naturally disposed
+                // read the count now, because the chunk is disposed afterwards
                 framesProcessed = input.Length / 2; 
                 
                 Span<float> output = chunk.AdvancePreprocessingStep(input.Length);
@@ -138,7 +134,6 @@ public class StreamBakerTests
             15f, 16f
         }, options => options.WithStrictOrdering());
         
-        // verify pipeline state logic
         framesProcessed.Should().Be(3, "the pipeline must be injected with exactly 3 frames of data.");
         mockPipeline.Verify(p => p.Process(It.IsAny<PipelineChunk>()), Times.Once);
     }

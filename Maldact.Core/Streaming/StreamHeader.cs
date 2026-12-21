@@ -3,40 +3,34 @@ using Maldact.Core.Results;
 
 namespace Maldact.Core.Streaming;
 
-/// <summary>
-/// Represents the binary protocol header injected at the start of a transmission sequence to map connections to pending slots.
-/// </summary>
+/// <summary>The header a client sends at the start of a streaming connection.</summary>
+/// <remarks>
+/// 32 bytes: the token (16 bytes, <see cref="Guid"/> layout), the time mode (1 byte, 0 = absolute, 1 = relative),
+/// the start time in 100 ns ticks (8 bytes, little-endian), and 7 unused bytes.
+/// </remarks>
 public readonly struct StreamHeader
 {
     private const int HeaderLength = 32;
 
-    /// <summary>
-    /// Gets the globally unique identifier matching the connection to the server's pending slot.
-    /// </summary>
+    /// <summary>The token that the server issued for this stream.</summary>
     public Guid Token { get; }
     
-    /// <summary>
-    /// Gets the absolute or relative zero-time index for the temporal stream.
-    /// </summary>
+    /// <summary>Time of the first frame.</summary>
     public StreamTime T0 { get; } 
 
-    /// <summary>
-    /// Initializes a new stream header payload.
-    /// </summary>
-    /// <param name="token">The routing token.</param>
-    /// <param name="t0">The zero-time reference index.</param>
+    /// <summary>Creates a header.</summary>
+    /// <param name="token">The token issued by the server.</param>
+    /// <param name="t0">Time of the first frame.</param>
     public StreamHeader(Guid token, StreamTime t0)
     {
         Token = token;
         T0 = t0;
     }
 
-    /// <summary>
-    /// Initializes a stream header by deserializing a raw network byte sequence.
-    /// </summary>
-    /// <param name="bytes">The 32-byte memory span containing the header.</param>
-    /// <exception cref="ArgumentException">Thrown if the provided span is smaller than the required 32-byte header length.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if an unknown temporal mode flag is encountered.</exception>
+    /// <summary>Reads a header from its binary form.</summary>
+    /// <param name="bytes">At least 32 bytes.</param>
+    /// <exception cref="ArgumentException"><paramref name="bytes"/> is shorter than 32 bytes.</exception>
+    /// <exception cref="InvalidOperationException">The time mode is unknown.</exception>
     public StreamHeader(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length < HeaderLength)
@@ -55,10 +49,7 @@ public readonly struct StreamHeader
         };
     }
     
-    /// <summary>
-    /// Serializes the header into a tightly packed 32-byte array for network transmission.
-    /// </summary>
-    /// <returns>The binary representation of the header.</returns>
+    /// <summary>Converts the header to its 32-byte binary form.</summary>
     public byte[] ToBytes()
     {
         byte[] buffer = new byte[HeaderLength];

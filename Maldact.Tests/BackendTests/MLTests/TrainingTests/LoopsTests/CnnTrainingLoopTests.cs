@@ -9,9 +9,7 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.TrainingTests.LoopsTests;
 
-/// <summary>
-/// Verifies the training orchestration, early stopping logic, and disk-backed checkpointing for CnnTrainingLoop.
-/// </summary>
+/// <summary>Tests <see cref="CnnTrainingLoop"/>.</summary>
 public class CnnTrainingLoopTests
 {
     private readonly Mock<IFormattedLabeledTrainingDataLoader> _mockDataLoader = new();
@@ -64,7 +62,7 @@ public class CnnTrainingLoopTests
         var sut = new CnnTrainingLoop(model)
         {
             MaxEpochs = 10,
-            // learning rate of 0 freezes weights, guaranteeing a validation loss plateau
+            // a learning rate of 0 keeps the weights, and so the validation loss, constant
             LearningRate = 0.0, 
             Patience = patience,
             Device = torch.CPU
@@ -72,7 +70,6 @@ public class CnnTrainingLoopTests
 
         var dummyBatch = CreateDummyBatch(1, 1, 5, 1);
         
-        // mock yields static batches; loss will not improve due to frozen weights
         _mockDataLoader.Setup(d => d.GenerateBatches()).Returns(() => new[] { dummyBatch });
         _mockDataLoader.Setup(d => d.GetValidationBatches()).Returns(() => new[] { dummyBatch });
 
@@ -110,7 +107,7 @@ public class CnnTrainingLoopTests
         // epoch 1 validation: standard targets
         var valBatchBest = CreateDummyBatch(2, 1, 5, 1);
         
-        // epoch 2 validation: completely inverted targets to force a massive loss spike
+        // epoch 2 validation: inverted targets, so the loss rises
         var valBatchWorst = CreateDummyBatch(2, 1, 5, 1);
         valBatchWorst = valBatchWorst with
         {
@@ -132,7 +129,6 @@ public class CnnTrainingLoopTests
         parameters.Should().NotBeNull();
         parameters!.Payload.IsEmpty.Should().BeFalse();
         
-        // file checkpoint bounds and successful return validates the physical i/o fallback
     }
     
     [Fact]

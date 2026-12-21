@@ -8,16 +8,12 @@ using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.CLI.Commands.Server;
 
-/// <summary>
-/// Defines the options and configuration arguments for stopping a server instance.
-/// </summary>
+/// <summary>Arguments of <c>server stop</c>.</summary>
 public sealed class ServerStopSettings : GlobalCommandSettings
 {
 }
 
-/// <summary>
-/// Dispatches a termination command asynchronously to the active server.
-/// </summary>
+/// <summary>The <c>server stop</c> command: stops the connected server. Requires an admin key.</summary>
 public sealed class ServerStopCommand : AsyncCommand<ServerStopSettings>
 {
     /// <inheritdoc />

@@ -17,34 +17,33 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.CLI.Commands.Model;
 
-/// <summary>
-/// Defines the options and path configurations for executing iterative deep neural network parameters calibration runs.
-/// </summary>
+/// <summary>Arguments of <c>model train</c>.</summary>
 public sealed class ModelTrainSettings : GlobalCommandSettings
 {
-    /// <summary>Gets or initializes the source path pointing to the workspace dataset archive target.</summary>
+    /// <summary>Directory with a preprocessed dataset.</summary>
     [CommandArgument(0, "[datasetDir]")]
     public string Dataset { get; init; } = string.Empty;
 
-    /// <summary>Gets or initializes the target output deployment package filesystem path destination.</summary>
+    /// <summary>Path of the deployment artifact to write.</summary>
     [CommandArgument(1, "[modelZip]")]
     public string Output { get; init; } = string.Empty;
     
-    /// <summary>Gets or initializes the training parameter profile override rule path reference.</summary>
+    /// <summary>Training configuration to use instead of the registered one.</summary>
     [CommandOption("--train-config")]
     public string? TrainingConfigurationPath { get; init; }
     
-    /// <summary>Gets or initializes the neural topology specification layer override path reference.</summary>
+    /// <summary>Model specification to use instead of the registered one.</summary>
     [CommandOption("--model-spec")]
     public string? ModelSpecificationPath { get; init; }
     
-    /// <summary>A log file path for optional training logs.</summary>
+    /// <summary>File to write training and tuning metrics to, as JSON.</summary>
     [CommandOption("--metrics-log")]
     public string? MetricsLogPath { get; init; }
 }
 
 /// <summary>
-/// Drives the end-to-end model training lifecycle including hardware context binding, loop optimization, and compressed artifact assembly.
+/// The <c>model train</c> command: trains a model, tunes a consolidator for it, and saves both as a deployment
+/// artifact.
 /// </summary>
 public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
 {

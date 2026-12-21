@@ -20,9 +20,7 @@ using Spectre.Console.Testing;
 
 namespace Maldact.Tests.IntegrationTests;
 
-/// <summary>
-/// Base class providing an isolated environment on disk for CLI integration tests.
-/// </summary>
+/// <summary>Base class for tests that run CLI commands in a temporary directory with captured output.</summary>
 public abstract class IntegrationTestBase : IDisposable
 {
     
@@ -33,14 +31,10 @@ public abstract class IntegrationTestBase : IDisposable
     protected readonly TrainingConfiguration _sampleTrainingConfig;
     
     protected string TestDirectory { get; }
-    /// <summary>
-    /// Gets the captured buffer representing standard output (stdout).
-    /// </summary>
+    /// <summary>Captured standard output.</summary>
     protected TestConsole Out { get; }
     
-    /// <summary>
-    /// Gets the captured buffer representing standard error (stderr).
-    /// </summary>
+    /// <summary>Captured standard error.</summary>
     protected TestConsole Error { get; }
     protected CommandApp App { get; }
 
@@ -54,7 +48,7 @@ public abstract class IntegrationTestBase : IDisposable
         Out = new TestConsole();
         Error = new TestConsole();
         
-        // override static routing hub for test isolation
+        // redirect the CLI's output to the captured consoles
         Terminal.Out = Out;
         Terminal.Error = Error;
         AnsiConsole.Console = Out;
@@ -121,7 +115,7 @@ public abstract class IntegrationTestBase : IDisposable
             });
         });
         
-        // 1. Concrete Model Specification using your CNN topology layout
+        // 1. Model specification
         _sampleModelSpec = new ModelSpecification
         {
             Name = "Integration_CNN_v1",
@@ -139,21 +133,21 @@ public abstract class IntegrationTestBase : IDisposable
             }
         };
 
-        // 2. Concrete Training Configuration matching your properties exactly
+        // 2. Training configuration
         _sampleTrainingConfig = new TrainingConfiguration
         {
             Device = TrainingConfiguration.DeviceType.Cpu,
             ConsolidationAlgorithms = TrainingConfiguration.ConsolidationAlgorithm.BasicAttention,
             MaxEpochs = 50,          
             BatchesPerEpoch = 10,    
-            LearningRate = 0.05,     // Very hot learning rate for instant overfitting
-            Patience = 10,           // Don't early-stop before it figures out the 10.0f spike
+            LearningRate = 0.05,     // High, so that training takes only a few epochs
+            Patience = 10,           // High enough not to stop before the model has learned the events
             
             BatchSize = 1,            
             RandomSeed = 1337
         };
 
-        // 3. Complete Dataset Manifest
+        // 3. Dataset manifest
         _sampleManifest = new DatasetManifest
         {
             DatasetName = "Integration_Mock_Dataset",
@@ -196,9 +190,7 @@ public abstract class IntegrationTestBase : IDisposable
         };
     }
 
-    /// <summary>
-    /// Helper to write a configuration model directly to disk as a JSON file.
-    /// </summary>
+    /// <summary>Writes a configuration to a JSON file and returns its path.</summary>
     protected string WriteConfigFile<T>(string fileName, T data) where T : class
     {
         string filePath = Path.Combine(TestDirectory, fileName);
@@ -207,9 +199,6 @@ public abstract class IntegrationTestBase : IDisposable
         return filePath;
     }
 
-    /// <summary>
-    /// Clean up filesystem traces to preserve environment hygiene.
-    /// </summary>
     public virtual void Dispose()
     {
         Terminal.Out.Clear();

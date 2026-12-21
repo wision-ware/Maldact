@@ -4,9 +4,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Verifies the administrative teardown boundaries.
-/// </summary>
+/// <summary>Tests <see cref="StopCommand"/>.</summary>
 public class StopCommandTests
 {
     [Fact]

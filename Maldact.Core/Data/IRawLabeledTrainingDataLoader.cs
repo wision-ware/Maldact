@@ -3,34 +3,26 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Core.Data;
 
-/// <summary>
-/// Defines the contract for randomly sampling or sequentially iterating through labeled dataset windows.
-/// </summary>
+/// <summary>Supplies labeled windows of a dataset, either sampled at random or in order.</summary>
 public interface IRawLabeledTrainingDataLoader
 {
-    /// <summary>
-    /// The predefined classes this dataset maps targets against.
-    /// </summary>
+    /// <summary>The classes in the dataset. Their order defines the model's output order.</summary>
     ClassificationClass[] Classes { get; }
     
-    /// <summary>
-    /// The base sampling frequency (in Hertz) of the underlying binary streams.
-    /// </summary>
+    /// <summary>Sample rate of the data, in Hz.</summary>
     double SampleRateHz { get; }
     
-    /// <summary>
-    /// Samples a random temporal window of the specified duration from the training streams.
-    /// Implementations must be thread-safe to support concurrent multi-worker batch compilation.
-    /// </summary>
-    /// <param name="windowDuration">The fixed temporal length of the requested window.</param>
-    /// <returns>A raw training window containing the loaded features and intersecting ground truth events.</returns>
+    /// <summary>Samples a random window from the training streams. Must be safe to call from several threads.</summary>
+    /// <param name="windowDuration">Length of the window.</param>
+    /// <returns>The window's data and the events that overlap it.</returns>
     RawTrainingWindow GetRandomTrainingWindow(TimeSpan windowDuration);
     
-    /// <summary>
-    /// Iterates through the validation streams using a sliding window approach.
-    /// </summary>
-    /// <param name="windowDuration">The fixed temporal length of each window.</param>
-    /// <param name="stride">The temporal distance to advance the window between consecutive iterations.</param>
-    /// <returns>An enumerable sequence of identically sized training windows.</returns>
+    /// <summary>Slides a window over each validation stream.</summary>
+    /// <param name="windowDuration">Length of each window.</param>
+    /// <param name="stride">Time between the starts of consecutive windows.</param>
+    /// <returns>
+    /// The windows in order. A remainder shorter than <paramref name="windowDuration"/> at the end of a stream is
+    /// skipped.
+    /// </returns>
     IEnumerable<RawTrainingWindow> GetSequentialWindows(TimeSpan windowDuration, TimeSpan stride);
 }

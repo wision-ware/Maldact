@@ -6,9 +6,6 @@ namespace Maldact.Tests.CoreTests.StreamingTests;
 
 public class StreamHeaderTests
 {
-    /// <summary>
-    /// Proves that absolute wall-clock temporal boundaries serialize and deserialize correctly across the wire.
-    /// </summary>
     [Fact]
     public void StreamHeader_AbsoluteTime_RoundtripsPerfectly()
     {
@@ -28,9 +25,6 @@ public class StreamHeaderTests
         deserializedHeader.T0.AsAbsolute().Should().Be(t0.AsAbsolute());
     }
 
-    /// <summary>
-    /// Proves that relative stream duration boundaries serialize and deserialize correctly across the wire.
-    /// </summary>
     [Fact]
     public void StreamHeader_RelativeTime_RoundtripsPerfectly()
     {
@@ -50,9 +44,6 @@ public class StreamHeaderTests
         deserializedHeader.T0.AsRelative().Should().Be(t0.AsRelative());
     }
 
-    /// <summary>
-    /// Verifies that partial or fragmented network packets instantly fault rather than parsing corrupted memory.
-    /// </summary>
     [Fact]
     public void StreamHeader_FragmentedPayload_ThrowsArgumentException()
     {

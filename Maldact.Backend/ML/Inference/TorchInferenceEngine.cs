@@ -10,11 +10,12 @@ using static TorchSharp.torch;
 
 namespace Maldact.Backend.ML.Inference;
 
-/// <summary>
-/// A highly optimized sliding-window inference engine wrapping a TorchSharp neural network.
-/// Implements pre-allocated contiguous memory buffers to eliminate Gen 0 thrashing and unmanaged tensor leaks.
-/// </summary>
-/// <typeparam name="TMerger">The struct-based overlap resolution strategy.</typeparam>
+/// <summary>Runs a GRU or CNN model over a stream with a sliding window.</summary>
+/// <typeparam name="TMerger">How to combine overlapping windows. A struct, so that the JIT can inline it.</typeparam>
+/// <remarks>
+/// Each window yields as many output frames as the stride. The remaining frames are merged into the next window, so
+/// the last (window size - stride) frames of a stream are never returned.
+/// </remarks>
 public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
     where TMerger: struct, IOverlapMerger
 {
@@ -36,18 +37,15 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
     private readonly float[] _unresolvedTail;
     private bool _hasUnresolvedTail;
     
-    /// <summary>
-    /// Initializes a new instance of the Torch inference engine.
-    /// </summary>
-    /// <param name="model">The trained TorchSharp module.</param>
-    /// <param name="device">The hardware device (CPU/CUDA) to execute the forward pass on.</param>
-    /// <param name="seqLength">The required number of contiguous temporal frames per inference.</param>
-    /// <param name="featureDim">The number of spatial features per frame.</param>
-    /// <param name="stride">The number of frames to slide the window forward after each prediction.</param>
-    /// <param name="numClasses">The final number of classification targets.</param>
-    /// <exception cref="ArgumentNullException">Thrown if model or device are null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Thrown if any of the dimension parameters aren't positive.</exception>
-    /// <exception cref="ArgumentException">Thrown if stride exceeds seqLength.</exception>
+    /// <summary>Creates an engine for one stream and switches the model to evaluation mode.</summary>
+    /// <param name="model">The trained model, which must output logits. Disposed together with this engine.</param>
+    /// <param name="device">The device to run on. The model must already be there.</param>
+    /// <param name="seqLength">Window size, in timesteps.</param>
+    /// <param name="featureDim">Number of features per timestep.</param>
+    /// <param name="stride">Window stride, in timesteps.</param>
+    /// <param name="numClasses">Number of classes.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A size is not positive.</exception>
+    /// <exception cref="ArgumentException">The stride is larger than the window.</exception>
     public TorchInferenceEngine(
         nn.Module<Tensor, Tensor> model, 
         Device device,
@@ -69,7 +67,7 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
         if (_overlapSize < 0) throw new ArgumentException("Stride cannot exceed sequence length.");
         _tensorShape = [1, _seqLength, _featureDim];
         
-        // init flat buffers with extra capacity to prevent early resizes
+        // leave some headroom so that the buffer rarely has to grow
         _rollingBuffer = new float[_seqLength * _featureDim * 4]; 
         _flatDataBuffer = new float[_seqLength * _featureDim];
         _unresolvedTail = new float[_overlapSize * _numClasses];
@@ -86,12 +84,11 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
 
         int incomingFrames = inputData.Length / _featureDim;
 
-        // append incoming flat data directly to the tail
         EnsureBufferCapacity(_bufferedFrames + incomingFrames);
         inputData.CopyTo(_rollingBuffer.AsSpan(_bufferedFrames * _featureDim));
         _bufferedFrames += incomingFrames;
 
-        // dry-run output allocation
+        // count the output frames first, to request a buffer of the right size
         int tempCount = _bufferedFrames;
         int totalOutputFrames = 0;
         while (tempCount >= _seqLength)
@@ -103,15 +100,12 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
         Span<float> outputBuffer = chunk.TransitionToInference(totalOutputFrames * _numClasses);
         int currentOutFrameOffset = 0;
 
-        // hot path
         while (_bufferedFrames >= _seqLength)
         {
-            // copy targeted sequence into feed buffer
             Array.Copy(_rollingBuffer, 0, _flatDataBuffer, 0, _seqLength * _featureDim);
 
             Span<float> currentWindowProbabilities = stackalloc float[_seqLength * _numClasses];
 
-            // forward pass
             using (var scope = NewDisposeScope())
             {
                 using var inputTensor = tensor(_flatDataBuffer, _tensorShape, device: _device);
@@ -123,7 +117,7 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
                 tensorData.CopyTo(currentWindowProbabilities);
             }
             
-            // resolve overlaps
+            // merge with the frames held back from the previous window
             if (_hasUnresolvedTail)
             {
                 for (int i = 0; i < _overlapSize; i++)
@@ -134,7 +128,7 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
                 }
             }
             
-            // map resolved frames to output span
+            // no later window covers the first stride frames, so they are final
             for (int i = 0; i < _stride; i++)
             {
                 Span<float> targetOutputFrame = outputBuffer.Slice((currentOutFrameOffset + i) * _numClasses, _numClasses);
@@ -142,7 +136,7 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
             }
             currentOutFrameOffset += _stride;
 
-            // cache suffix frames
+            // hold back the rest until the next window
             for (int i = 0; i < _overlapSize; i++)
             {
                 Span<float> sourceSuffixFrame = currentWindowProbabilities.Slice((i + _stride) * _numClasses, _numClasses);
@@ -152,7 +146,7 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
             
             _hasUnresolvedTail = true;
             
-            // hardware-accelerated left shift
+            // drop the frames that no later window needs
             int framesRemaining = _bufferedFrames - _stride;
             if (framesRemaining > 0)
             {
@@ -167,7 +161,6 @@ public class TorchInferenceEngine<TMerger> : IRawInferenceEngine
         }
     }
     
-    // dynamically resizes buffer for massive chunks
     private void EnsureBufferCapacity(int requiredFrames)
     {
         int requiredFloats = requiredFrames * _featureDim;

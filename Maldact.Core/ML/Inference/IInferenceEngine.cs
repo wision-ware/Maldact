@@ -3,23 +3,18 @@ using Maldact.Core.Results;
 
 namespace Maldact.Core.ML.Inference;
 
-//// <summary>
-/// Defines a stateful, high-level ML inference pipeline that ingests zero-allocation chunks and outputs consolidated events.
-/// Implements IDisposable to ensure underlying unmanaged tensor memory is safely flushed per session.
+/// <summary>
+/// Detects events in one data stream: preprocesses it, runs the model, and consolidates the output. Keeps state
+/// between chunks, so use one instance per stream.
 /// </summary>
 public interface IInferenceEngine : IDisposable
 {
-    /// <summary>
-    /// The expected number of features per temporal frame.
-    /// </summary>
+    /// <summary>Number of features per frame of raw input.</summary>
     int InputDimension { get; }
 
-    /// <summary>
-    /// Asynchronously processes a sequential chunk of feature data, orchestrating DSP, ML prediction, and temporal consolidation.
-    /// </summary>
-    /// <param name="chunk">The state-machine driven data carrier initialized with raw temporal frames.</param>
-    /// <param name="ct">A cancellation token to safely abort the inference operation and trigger chunk disposal.</param>
-    /// <returns>An array of consolidated, discrete events finalized during this chunk.</returns>
-    /// <exception cref="ArgumentNullException">Thrown if the chunk is null.</exception>
+    /// <summary>Processes the next chunk of the stream. Chunks must be passed in order, one at a time.</summary>
+    /// <param name="chunk">A chunk of raw frames. The caller remains responsible for disposing it.</param>
+    /// <param name="ct">Cancels processing between stages.</param>
+    /// <returns>The events that ended in this chunk.</returns>
     Task<ResultEntry[]> ClassifyAsync(PipelineChunk chunk, CancellationToken ct = default);
 }

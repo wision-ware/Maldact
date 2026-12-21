@@ -5,11 +5,13 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Preprocessing.Pipelines;
 
+/// <summary>Creates preprocessing pipelines from their configuration.</summary>
 public static class PreprocessingContractPipelineBuilderExtensions
 {
-    /// <summary>
-    /// Constructs a fully instantiated and sequential DSP pipeline from the provided contract.
-    /// </summary>
+    /// <summary>Creates the pipeline that a contract describes, ending with the contract's final reshaping.</summary>
+    /// <param name="contract">The contract to build. Pipelines are stateful, so each stream needs its own.</param>
+    /// <exception cref="ArgumentException">The contract or one of its steps lacks a required value.</exception>
+    /// <exception cref="InvalidOperationException">A step has an unknown type.</exception>
     public static IDataPreprocessor BuildPipeline(this PreprocessingContract contract)
     {
         ArgumentNullException.ThrowIfNull(contract);
@@ -18,7 +20,6 @@ public static class PreprocessingContractPipelineBuilderExtensions
         var currentSampleRate = contract.InputSampleRate ?? throw new ArgumentException("InputSampleRate missing.");
         var currentDimension = contract.InputDimension ?? throw new ArgumentException("InputDimension missing.");
 
-        // wire up the primary pipeline steps
         foreach (var prepStep in contract.Pipeline)
         {
             (IDataPreprocessor preprocessor, double resampleRate) 
@@ -26,12 +27,10 @@ public static class PreprocessingContractPipelineBuilderExtensions
             
             preprocessors.Add(preprocessor);
 
-            // shift the rolling state to the output of the newly created filter
             currentDimension = preprocessor.OutputDimension;
             currentSampleRate = resampleRate;
         }
         
-        // wire up the final enforcement reshaper
         var finalStep = new PreprocessingStep
         {
             Type = PreprocessingStep.PreprocessingStepType.Reshaping,
@@ -44,9 +43,13 @@ public static class PreprocessingContractPipelineBuilderExtensions
         return new LinearPipelineCompositePreprocessor(preprocessors);
     }
 
-    /// <summary>
-    /// Instantiates a specific DSP filter based on the DTO configuration.
-    /// </summary>
+    /// <summary>Creates a single preprocessing step.</summary>
+    /// <param name="step">The step's configuration. The options that match its type must be set.</param>
+    /// <param name="inputDimension">Number of features per timestep in the step's input.</param>
+    /// <param name="inputSampleRate">Sample rate of the step's input, in Hz.</param>
+    /// <returns>The step and the sample rate of its output, in Hz.</returns>
+    /// <exception cref="ArgumentException">The step lacks its options or a required value.</exception>
+    /// <exception cref="InvalidOperationException">The step has an unknown type.</exception>
     public static (IDataPreprocessor Dsp, double OutputSampleRate) CreateFilter(
         this PreprocessingStep step, int inputDimension, double inputSampleRate)
     {
@@ -186,7 +189,7 @@ public static class PreprocessingContractPipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Helper to cleanly generate pre-filled global bounds arrays for normalizers.
+    /// Creates an array filled with one value, or returns <see langword="null"/> if there is no value.
     /// </summary>
     private static float[]? CreateUniformArray(int length, float? value)
     {

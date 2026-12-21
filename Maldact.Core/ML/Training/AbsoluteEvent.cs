@@ -1,32 +1,20 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// Represents a distinct occurrence of a class bounded by a specific start and end time.
-/// </summary>
+/// <summary>A labeled event in a recording.</summary>
 public record AbsoluteEvent
 {
-    /// <summary>
-    /// A unique identifier for tracking this specific event instance. Cached to prevent GC allocations.
-    /// </summary>
+    /// <summary>Unique ID, generated when the event is created.</summary>
     public string Id { get; } = Guid.NewGuid().ToString();
 
-    /// <summary>
-    /// The labeled category of this event.
-    /// </summary>
+    /// <summary>The class of the event.</summary>
     public required ClassificationClass Class { get; init; }
     
-    /// <summary>
-    /// The exact timestamp when this event begins relative to the start of the recording.
-    /// </summary>
+    /// <summary>Start of the event, relative to the start of the recording.</summary>
     public required TimeSpan StartOffset { get; init; }
     
-    /// <summary>
-    /// The exact timestamp when this event concludes relative to the start of the recording.
-    /// </summary>
+    /// <summary>End of the event, relative to the start of the recording.</summary>
     public required TimeSpan EndOffset { get; init; }
     
-    /// <summary>
-    /// The total elapsed time of the event.
-    /// </summary>
+    /// <summary>Length of the event.</summary>
     public TimeSpan Duration => EndOffset - StartOffset;
 }

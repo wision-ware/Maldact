@@ -4,35 +4,24 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Preprocessing.DSPs;
 
-/// <summary>
-/// Applies a custom vectorized mathematical function to each frame of the streaming data.
-/// Useful for arbitrary scaling, logarithmic transforms, or custom clip functions.
-/// </summary>
+/// <summary>Applies a function to every timestep.</summary>
 public class Rescaler : IDataPreprocessor
 {
-    /// <summary>
-    /// Defines a custom operation that mutates a stack-allocated feature frame in-place.
-    /// </summary>
-    /// <param name="frame">A contiguous memory span representing a single time step.</param>
+    /// <summary>Transforms one timestep in place.</summary>
+    /// <param name="frame">The features of the timestep.</param>
     public delegate void VectorOperation(Span<float> frame);
 
-    /// <summary>
-    /// The number of features per time step in the input stream.
-    /// </summary>
+    /// <inheritdoc />
     public int InputDimension { get; }
     
-    /// <summary>
-    /// The number of features per time step after processing. Matches InputDimension.
-    /// </summary>
+    /// <inheritdoc />
     public int OutputDimension { get; }
     
     private readonly VectorOperation _vectorizedRescalingFunction;
 
-    /// <summary>
-    /// Initializes a new instance of the Rescaler.
-    /// </summary>
-    /// <param name="dimension">The number of features in the data stream.</param>
-    /// <param name="vectorizedRescalingFunction">A delegate that mutates a 1D feature span in-place.</param>
+    /// <summary>Creates a rescaler.</summary>
+    /// <param name="dimension">Number of features per timestep.</param>
+    /// <param name="vectorizedRescalingFunction">The function to apply.</param>
     public Rescaler(int dimension, VectorOperation vectorizedRescalingFunction)
     {
         ArgumentNullException.ThrowIfNull(vectorizedRescalingFunction);
@@ -41,10 +30,7 @@ public class Rescaler : IDataPreprocessor
         _vectorizedRescalingFunction = vectorizedRescalingFunction;
     }
     
-    /// <summary>
-    /// Processes a sequential chunk of data via zero-allocation pooling, applying the custom rescaling function.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -53,12 +39,11 @@ public class Rescaler : IDataPreprocessor
         int timeSteps = input.Length / InputDimension;
         Span<float> output = chunk.AdvancePreprocessingStep(timeSteps * OutputDimension);
 
-        // AdvancePreprocessingStep gives us an uninitialized array, so we must copy the input first
+        // the function works in place and the output starts uninitialized
         input.CopyTo(output);
 
         for (int t = 0; t < timeSteps; t++)
         {
-            // Slice the flat array into a single 1D frame and pass it to the user's delegate
             Span<float> frame = output.Slice(t * InputDimension, InputDimension);
             _vectorizedRescalingFunction(frame);
         }

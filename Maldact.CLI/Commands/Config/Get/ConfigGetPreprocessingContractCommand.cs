@@ -4,13 +4,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Get;
 
-/// <summary>
-/// Settings container for getting the Preprocessing Contract path.
-/// </summary>
+/// <summary>Arguments of <c>config get preprocessing-contract</c>.</summary>
 public sealed class ConfigGetPreprocessingContractSettings : GetSettings;
 
 /// <summary>
-/// Locates and inspects the indexed config file path pointing to the indexed Preprocessing Contract.
+/// The <c>config get preprocessing-contract</c> command: prints the path of the registered preprocessing contract.
 /// </summary>
 public sealed class ConfigGetPreprocessingContractCommand : AsyncCommand<ConfigGetPreprocessingContractSettings>
 {

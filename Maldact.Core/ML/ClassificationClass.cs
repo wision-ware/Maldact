@@ -1,8 +1,7 @@
 namespace Maldact.Core.ML;
 
-/// <summary>
-/// Represents a strongly-typed categorization label for machine learning targets.
-/// </summary>
+/// <summary>A class that the model can detect.</summary>
+/// <param name="ClassName">The class label, as written in the dataset manifest.</param>
 public record ClassificationClass(string ClassName)
 {
     public override string ToString() => ClassName;

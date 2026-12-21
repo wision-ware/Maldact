@@ -9,21 +9,21 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Consolidation.Tuning;
 
-/// <summary>
-/// Default implementation of the iterative consolidator tuning loop.
-/// Safely spools raw inference to disk via high-speed memory marshalling to prevent memory exhaustion.
-/// </summary>
+/// <summary>Scores each candidate by the F1 score of its detected events.</summary>
+/// <remarks>
+/// The model runs only once. Its predictions are saved to a temporary file and replayed for every candidate. A
+/// detected event is correct if it has the class of a labeled event and an intersection over union of at least 0.5
+/// with it. Each labeled event can be matched once.
+/// </remarks>
 public class ConsolidatorTuningLoop : IConsolidatorTuningLoop
 {
     private readonly IRawInferenceEngine _rawInference;
     private const float OverlapMatchPercentage = 0.5f;
     private readonly int _maxIterations;
     
-    /// <summary>
-    /// Initializes a new instance of the tuning loop.
-    /// </summary>
-    /// <param name="rawInference">The underlying ML engine used to generate raw prediction frames.</param>
-    /// <param name="maxIterations">The hard limit on hyperparameter evaluation cycles.</param>
+
+    /// <param name="rawInference">The trained model.</param>
+    /// <param name="maxIterations">Maximum number of candidates to evaluate.</param>
     public ConsolidatorTuningLoop(IRawInferenceEngine rawInference, int maxIterations)
     {
         _rawInference = rawInference;
@@ -43,7 +43,7 @@ public class ConsolidatorTuningLoop : IConsolidatorTuningLoop
         {
             return await Task.Run(() =>
             {
-                // spool raw inferences to disk
+                // run the model once and save its predictions
                 using (var fs = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 131072))
                 using (var writer = new BinaryWriter(fs))
                 {
@@ -79,13 +79,12 @@ public class ConsolidatorTuningLoop : IConsolidatorTuningLoop
                 float? latestScore = null;
                 var candidate = optimizer.SuggestNext(latestScore);
                 
-                // tuning loop
                 while (candidate != null && iteration < _maxIterations)
                 {
                     token.ThrowIfCancellationRequested();
                     var predictedEvents = new List<ResultEntry>();
 
-                    // sequentially read binary blocks to feed the candidate consolidator
+                    // replay the predictions through the candidate
                     using (var fs = new FileStream(tempFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 131072))
                     using (var reader = new BinaryReader(fs))
                     {
@@ -148,9 +147,7 @@ public class ConsolidatorTuningLoop : IConsolidatorTuningLoop
         }
     }
     
-    /// <summary>
-    /// Calculates the F1 score using an IoU matching strategy against ground truth events.
-    /// </summary>
+    /// <summary>Matches detected events to labeled ones and computes the F1 score.</summary>
     private float CalculateF1Score(ResultEntry[] predicted, AbsoluteEvent[] groundTruth)
     {
         int truePositives = 0;
@@ -197,9 +194,7 @@ public class ConsolidatorTuningLoop : IConsolidatorTuningLoop
         return 2 * (precision * recall) / (precision + recall);
     }
 
-    /// <summary>
-    /// Computes the temporal Intersection over Union (IoU) between a prediction and a ground truth event.
-    /// </summary>
+    /// <summary>Computes the intersection over union of two events in time.</summary>
     private static float CalculateIoU(ResultEntry pred, AbsoluteEvent gt)
     {
         long startMax = Math.Max(pred.StartTime.AsRelative().Ticks, gt.StartOffset.Ticks);
