@@ -6,7 +6,8 @@ public static class IndexingInvariantManager
     private static string? _overrideDirectory = null;
 
     /// <summary>
-    /// Gets the directory: <c>%APPDATA%\Maldact</c> on Windows, <c>~/.maldact</c> elsewhere. It may not exist yet.
+    /// Gets the directory: <c>Maldact</c> in the application data folder on Windows, <c>~/.maldact</c> elsewhere. It
+    /// may not exist yet.
     /// </summary>
     public static string GetConfigDirectory()
     {
