@@ -8,9 +8,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Verifies the dynamic allocation of ingress network slots via the CLI.
-/// </summary>
+/// <summary>Tests <see cref="StreamCommand"/>.</summary>
 public class StreamCommandTests
 {
     [Fact]
@@ -54,7 +52,6 @@ public class StreamCommandTests
         response.Message.Should().Contain("TOKEN");
     }
 
-    // stub strictly to satisfy slot dependencies
     private class StubRepository : IResultRepository 
     {
         public Task SaveAsync(ResultEntry[] results) => Task.CompletedTask;

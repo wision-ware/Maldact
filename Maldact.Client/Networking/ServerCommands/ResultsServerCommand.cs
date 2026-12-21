@@ -4,61 +4,43 @@ using Maldact.Core.Results;
 
 namespace Maldact.Client.Networking.ServerCommands;
 
-/// <summary>
-/// The abstract base class for all control commands interacting with the remote result repository.
-/// </summary>
+/// <summary>Base class for the <c>results</c> commands.</summary>
+/// <param name="commandText">The command, without the leading <c>results</c>.</param>
 public abstract class ResultsServerCommand(string commandText) : ServerCommand($"results {commandText}");
 
-/// <summary>
-/// Requests the most recently generated inference result from the server.
-/// </summary>
+/// <summary>Requests the result with the latest start time.</summary>
 public sealed class ResultsLatestServerCommand() : ResultsServerCommand("latest");
 
-/// <summary>
-/// Requests a complete list of all currently stored inference results.
-/// </summary>
+/// <summary>Requests all results. The server does not implement this command yet and responds with an error.</summary>
 public sealed class ResultsListServerCommand() : ResultsServerCommand("list");
 
-/// <summary>
-/// Requests specific inference results by their unique identifiers.
-/// </summary>
-/// <param name="resultIds">The collection of result IDs to fetch.</param>
+/// <summary>Requests results by ID.</summary>
+/// <param name="resultIds">IDs of the results.</param>
 public sealed class ResultsGetServerCommand(params string[] resultIds) 
     : ResultsServerCommand($"get {string.Join(" ", resultIds)}");
 
-/// <summary>
-/// Commands the server to permanently delete specific results by their identifiers.
-/// </summary>
-/// <param name="resultIds">The collection of result IDs to delete.</param>
+/// <summary>Deletes results by ID.</summary>
+/// <param name="resultIds">IDs of the results.</param>
 public sealed class ResultsDeleteServerCommand(params string[] resultIds) 
     : ResultsServerCommand($"delete {string.Join(" ", resultIds)}");
 
-/// <summary>
-/// Queries the server for results matching specific temporal or classification filters.
-/// </summary>
-/// <param name="resultQuery">The filtering criteria.</param>
+/// <summary>Requests results selected by time and class.</summary>
+/// <param name="resultQuery">The results to select.</param>
 public sealed class ResultsQueryServerCommand(ResultQuery resultQuery) 
     : ResultsServerCommand(CommandFormatter.FormatQuery("query", resultQuery));
 
-/// <summary>
-/// Commands the server to permanently purge results matching specific temporal or classification filters.
-/// </summary>
-/// <param name="resultQuery">The filtering criteria.</param>
+/// <summary>Deletes results selected by time and class.</summary>
+/// <param name="resultQuery">The results to select.</param>
 public sealed class ResultsQueryDeleteServerCommand(ResultQuery resultQuery) 
     : ResultsServerCommand(CommandFormatter.FormatQuery("query delete", resultQuery));
     
     
-/// <summary>
-/// Contains internal formatting utilities for constructing valid CLI protocol strings.
-/// </summary>
+/// <summary>Formats queries as command text.</summary>
 internal static class CommandFormatter
 {
-    /// <summary>
-    /// Safely translates a ResultQuery object into a valid System.CommandLine argument string.
-    /// </summary>
-    /// <param name="action">The action string defined by the protocol</param>
-    /// <param name="query">The filtering criteria.</param>
-    /// <returns>The correctly formatted query command.</returns>
+    /// <summary>Formats a query.</summary>
+    /// <param name="action">The command to put before the options.</param>
+    /// <param name="query">The query to format.</param>
     public static string FormatQuery(string action, ResultQuery query)
     {
         var sb = new StringBuilder(action);

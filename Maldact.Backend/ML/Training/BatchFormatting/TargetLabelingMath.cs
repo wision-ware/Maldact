@@ -3,20 +3,19 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Training.BatchFormatting;
 
-/// <summary>
-/// Provides mathematical utilities for converting raw timestamped ground truth events 
-/// into flat 1D floating-point arrays suitable for Machine Learning tensor ingestion.
-/// </summary>
+/// <summary>Converts labeled events to training targets. Several classes can be active at once.</summary>
 public static class TargetLabelingMath
 {
     /// <summary>
-    /// Calculates a flat multi-hot encoded array representing the presence of classes 
-    /// anywhere within the duration of each window. Suitable for fully connected or CNN window-level classifiers.
+    /// Computes one target per window and class: 1 if an event of the class overlaps the window, otherwise 0.
     /// </summary>
-    /// <param name="rawBatch">The list of formatted time windows containing ground truth events.</param>
-    /// <param name="classes">The ordered array of class names mapping to tensor indices.</param>
-    /// <param name="windowDurationMs">The duration of each window in milliseconds.</param>
-    /// <returns>A flat 1D array of shape [batch_size * num_classes].</returns>
+    /// <param name="rawBatch">The windows to label.</param>
+    /// <param name="classes">
+    /// Class names, in the order of the model's outputs. Events of other classes are ignored.
+    /// </param>
+    /// <param name="windowDurationMs">Duration of each window, in milliseconds.</param>
+    /// <returns>The targets, stored as [window * classes + class].</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The window duration is not positive.</exception>
     public static float[] CalculateWindowTargets(
         IReadOnlyList<RawTrainingWindow> rawBatch, 
         string[] classes, 
@@ -52,14 +51,18 @@ public static class TargetLabelingMath
     }
 
     /// <summary>
-    /// Calculates a flat multi-hot encoded sequence array representing the presence of classes 
-    /// at specific granular timesteps within each window. Suitable for RNN, LSTM, or Transformer sequence classifiers.
+    /// Computes one target per timestep and class: 1 if an event of the class covers the timestep, otherwise 0.
     /// </summary>
-    /// <param name="rawBatch">The list of formatted time windows containing ground truth events.</param>
-    /// <param name="classes">The ordered array of class names mapping to tensor indices.</param>
-    /// <param name="windowDurationMs">The duration of each window in milliseconds.</param>
-    /// <param name="seqLen">The number of granular timesteps to divide the window into.</param>
-    /// <returns>A flat 1D array of shape [batch_size * seq_len * num_classes].</returns>
+    /// <param name="rawBatch">The windows to label.</param>
+    /// <param name="classes">
+    /// Class names, in the order of the model's outputs. Events of other classes are ignored.
+    /// </param>
+    /// <param name="windowDurationMs">Duration of each window, in milliseconds.</param>
+    /// <param name="seqLen">Number of timesteps per window.</param>
+    /// <returns>The targets, stored as [(window * timesteps + timestep) * classes + class].</returns>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The window duration or <paramref name="seqLen"/> is not positive.
+    /// </exception>
     public static float[] CalculateSequenceTargets(
         IReadOnlyList<RawTrainingWindow> rawBatch, 
         string[] classes, 

@@ -5,20 +5,16 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Client.Indexing;
 
-/// <summary>
-/// Safely manages the persistent local storage of the application's configuration index.
-/// </summary>
+/// <summary>Stores the paths of the registered configuration files in <c>configIndex.json</c>.</summary>
 public static class GlobalConfigurationIndexManager
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
     
-    // evaluates dynamically to support runtime test environment injection
+    // computed on every access because tests change the directory
     private static string StateFilePath => Path.Combine(IndexingInvariantManager.GetConfigDirectory(), "configIndex.json");
 
-    /// <summary>
-    /// Overwrites the current configuration index state safely. Passing null purges the index from disk.
-    /// </summary>
-    /// <param name="newState">The new state to serialize.</param>
+    /// <summary>Replaces the saved index.</summary>
+    /// <param name="newState">The new index, or <see langword="null"/> to delete it.</param>
     public static void SetNewState(ConfigurationIndex? newState)
     {
         if (newState == null)
@@ -29,15 +25,12 @@ public static class GlobalConfigurationIndexManager
 
         Directory.CreateDirectory(Path.GetDirectoryName(StateFilePath)!);
 
-        // utilizes shared read locks to prevent crashes during concurrent external access
         using var stream = new FileStream(StateFilePath, FileMode.Create, FileAccess.Write, FileShare.Read);
         JsonSerializer.Serialize(stream, newState, Options);
     }
 
-    /// <summary>
-    /// Reads the current configuration index from disk with read-sharing allowed.
-    /// </summary>
-    /// <returns>The deserialized configuration index, or null if it does not exist.</returns>
+    /// <summary>Loads the saved index.</summary>
+    /// <returns>The index, or <see langword="null"/> if there is none or the file is malformed.</returns>
     public static ConfigurationIndex? GetCurrentState()
     {
         if (!File.Exists(StateFilePath)) return null;
@@ -49,50 +42,54 @@ public static class GlobalConfigurationIndexManager
         }
         catch (JsonException)
         {
-            return null; // gracefully handle corrupted files without crashing the client
+            return null; // treat a malformed file like a missing one
         }
     }
     
-    /// <summary>
-    /// Retrieves a configuration provider for the server runtime state.
-    /// </summary>
-    /// <returns>The configuration provider if it exists.</returns>
+    /// <summary>Loads the registered server configuration.</summary>
+    /// <returns>The configuration, or <see langword="null"/> if none is registered.</returns>
+    /// <exception cref="FileNotFoundException">The registered file no longer exists.</exception>
+    /// <exception cref="InvalidOperationException">The configuration is invalid.</exception>
     public static IConfigurationProvider<ServerConfiguration>? GetServerConfigurationProvider()
     {
         var state = GetCurrentState();
         return state?.ServerConfigurationPath != null ? new JsonConfigurationProvider<ServerConfiguration>(state.ServerConfigurationPath) : null;
     }
 
-    /// <summary>
-    /// Retrieves a configuration provider for the active model specification.
-    /// </summary>
-    /// <returns>The configuration provider if it exists.</returns>
+    /// <summary>Loads the registered model specification.</summary>
+    /// <returns>The specification, or <see langword="null"/> if none is registered.</returns>
+    /// <exception cref="FileNotFoundException">The registered file no longer exists.</exception>
+    /// <exception cref="InvalidOperationException">The specification is invalid.</exception>
     public static IConfigurationProvider<ModelSpecification>? GetModelSpecificationProvider()
     {
         var state = GetCurrentState();
         return state?.ModelSpecificationPath != null ? new JsonConfigurationProvider<ModelSpecification>(state.ModelSpecificationPath) : null;
     }
 
-    /// <summary>
-    /// Retrieves a configuration provider for the preprocessing data contract.
-    /// </summary>
-    /// <returns>The configuration provider if it exists.</returns>
+    /// <summary>Loads the registered preprocessing contract.</summary>
+    /// <returns>The contract, or <see langword="null"/> if none is registered.</returns>
+    /// <exception cref="FileNotFoundException">The registered file no longer exists.</exception>
+    /// <exception cref="InvalidOperationException">The contract is invalid.</exception>
     public static IConfigurationProvider<PreprocessingContract>? GetPreprocessingContractProvider()
     {
         var state = GetCurrentState();
         return state?.PreprocessingContractPath != null ? new JsonConfigurationProvider<PreprocessingContract>(state.PreprocessingContractPath) : null;
     }
     
-    /// <summary>
-    /// Retrieves a configuration provider for the training pipeline parameters.
-    /// </summary>
-    /// <returns>The configuration provider if it exists.</returns>
+    /// <summary>Loads the registered training configuration.</summary>
+    /// <returns>The configuration, or <see langword="null"/> if none is registered.</returns>
+    /// <exception cref="FileNotFoundException">The registered file no longer exists.</exception>
+    /// <exception cref="InvalidOperationException">The configuration is invalid.</exception>
     public static IConfigurationProvider<TrainingConfiguration>? GetTrainingConfigurationProvider()
     {
         var state = GetCurrentState();
         return state?.TrainingConfigurationPath != null ? new JsonConfigurationProvider<TrainingConfiguration>(state.TrainingConfigurationPath) : null;
     }
 
+    /// <summary>Checks whether a file contains a valid configuration.</summary>
+    /// <typeparam name="TConfig">The expected type of configuration.</typeparam>
+    /// <param name="filePath">The file to check.</param>
+    /// <returns><see langword="false"/> if the file is missing, malformed, or fails validation.</returns>
     public static bool Verify<TConfig>(string filePath) where TConfig : class, new()
     {
         try
@@ -107,9 +104,7 @@ public static class GlobalConfigurationIndexManager
         return true;
     }
     
-    /// <summary>
-    /// Deletes the configuration index state file from disk.
-    /// </summary>
+    /// <summary>Deletes the saved index.</summary>
     public static void Clear()
     {
         if (File.Exists(StateFilePath)) File.Delete(StateFilePath);

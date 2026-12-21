@@ -10,16 +10,14 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Tests.ClientTests.NetworkingTests;
 
-/// <summary>
-/// Verifies the secure telemetry transmission pipeline, pooling mechanics, and protocol handshakes.
-/// </summary>
+/// <summary>Tests <see cref="Streamer"/>.</summary>
 public class StreamerTests
 {
     
     [Fact]
     public async Task ConnectAsync_CancellationRequested_ThrowsOperationCanceledException()
     {
-        // arrange - non-routable IP forces a connection stall
+        // arrange - nothing answers at this address, so connecting never completes
         var header = new StreamHeader(Guid.NewGuid(), new StreamTime(TimeSpan.Zero));
         using var cts = new CancellationTokenSource();
         cts.Cancel(); 
@@ -63,7 +61,7 @@ public class StreamerTests
         await using var serverStream = await server.AcceptClientAsync();
         await using var streamer = await clientTask;
 
-        // drain the initial 32-byte header so we are perfectly aligned for the payload
+        // skip the 32-byte stream header
         var dumpBuffer = new byte[32];
         await serverStream.ReadExactlyAsync(dumpBuffer);
 
@@ -77,16 +75,13 @@ public class StreamerTests
         var receiveBuffer = new byte[expectedBytes];
         await serverStream.ReadExactlyAsync(receiveBuffer);
 
-        // decode bytes back into floats to verify zero data loss
         var receivedFloats = new float[payload.Length];
         Buffer.BlockCopy(receiveBuffer, 0, receivedFloats, 0, expectedBytes);
 
         receivedFloats.Should().BeEquivalentTo(payload, "the memory span transmission should perfectly preserve the floating point structure.");
     }
     
-    /// <summary>
-    /// A lightweight, disposable TLS server to reliably test TCP telemetry boundaries without mock constraints.
-    /// </summary>
+    /// <summary>A TLS server on the loopback interface with scripted responses.</summary>
     private class EphemeralTlsServer : IAsyncDisposable
     {
         private readonly TcpListener _listener;

@@ -6,9 +6,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.AuthenticationTests;
 
-/// <summary>
-/// Verifies the startup defensive checks, token routing, and concurrent safety of the authentication primitives.
-/// </summary>
+/// <summary>Tests <see cref="Authenticator"/>.</summary>
 public class AuthenticatorTests
 {
     private readonly AuthToken _userToken1 = new("user-token-1");
@@ -107,21 +105,19 @@ public class AuthenticatorTests
         const int concurrentRequests = 10_000;
         var generatedIds = new ConcurrentBag<SessionId>();
 
-        // act: blast the constructor across the thread pool
+        // act: create IDs from many threads at once
         var tasks = Enumerable.Range(0, concurrentRequests)
             .Select(_ => Task.Run(() => generatedIds.Add(new SessionId())));
         
         await Task.WhenAll(tasks);
 
-        // assert: if the counter wasn't atomic, duplicates would collapse into a smaller distinct set
+        // assert: every ID is unique
         var distinctIds = generatedIds.Select(id => id.Value).Distinct().ToList();
         
         distinctIds.Should().HaveCount(concurrentRequests, "Interlocked.Increment guarantees no dropped or duplicated identifiers.");
     }
     
-    /// <summary>
-    /// Generates a correctly configured authenticator for state tests.
-    /// </summary>
+    /// <summary>Creates an authenticator with one user key and one admin key.</summary>
     private Authenticator CreateValidAuthenticator()
     {
         var users = new HashSet<AuthToken> { _userToken1, _userToken2 };

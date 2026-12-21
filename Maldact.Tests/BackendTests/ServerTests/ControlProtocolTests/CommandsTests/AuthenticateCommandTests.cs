@@ -4,9 +4,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Verifies the identity token validation and context mutation logic.
-/// </summary>
+/// <summary>Tests <see cref="AuthenticateCommand"/>.</summary>
 public class AuthenticateCommandTests
 {
     [Fact]

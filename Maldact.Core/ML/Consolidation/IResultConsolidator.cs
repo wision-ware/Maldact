@@ -4,16 +4,18 @@ using Maldact.Core.Results;
 namespace Maldact.Core.ML.Consolidation;
 
 /// <summary>
-/// Defines the contract for aggregating frame-level machine learning predictions into discrete, time-bound events.
+/// Turns per-frame class probabilities into events with a start and an end. Keeps state between chunks, so an event
+/// can span several of them.
 /// </summary>
 public interface IResultConsolidator
 {
-    /// <summary>
-    /// Processes a sequential chunk of inference predictions and transitions the chunk to a consolidated state.
-    /// Safely triggers the release of the unmanaged memory buffer back to the system pool.
-    /// </summary>
-    /// <param name="chunk">The pipeline chunk containing raw probabilities in the Inferred state.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the chunk is null.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if the chunk is not in the Inferred state.</exception>
+    /// <summary>Processes the next chunk of probabilities and stores the events that ended in it.</summary>
+    /// <param name="chunk">
+    /// A chunk in the <see cref="ChunkState.Inferred"/> state. It is moved to
+    /// <see cref="ChunkState.Consolidated"/>.
+    /// </param>
+    /// <exception cref="InvalidOperationException">
+    /// The chunk is not in the <see cref="ChunkState.Inferred"/> state.
+    /// </exception>
     void Consolidate(PipelineChunk chunk);
 }

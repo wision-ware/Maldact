@@ -45,7 +45,7 @@ public class TreeTrainingLoopTests
         result.Should().NotBeNull();
         result.Should().BeOfType<TreeModelParameters>();
         
-        // expected exactly 2 calls: once for dynamic schema peeking, once for actual training unroll
+        // once to read the number of features, once to train
         _mockDataLoader.Verify(d => d.GenerateBatches(), Times.Exactly(2));
     }
 
@@ -61,8 +61,7 @@ public class TreeTrainingLoopTests
             NumClasses = 2
         };
 
-        // to prevent the ML.NET evaluator from crashing, the dataset MUST contain at least 2 distinct classes.
-        // we provide a batch of size 2: row 1 is Class 0, row 2 is Class 1.
+        // ML.NET's evaluator needs at least two classes: row 1 is class 0, row 2 is class 1
         var dummyBatch = new FormattedLabeledBatch
         {
             FlattenedFeatures = new float[] { 0f, 0f }, // 2 rows, 1 feature

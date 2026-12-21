@@ -6,19 +6,16 @@ using Maldact.Core.ML.Consolidation.Tuning;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// Provides extension methods for constructing composite optimizer engines securely.
-/// </summary>
+/// <summary>Creates the optimizer for consolidator tuning.</summary>
 public static class ConsolidatorOptimizerBuilderExtensions
 {
-    /// <summary>
-    /// Builds a sequential composite optimizer from the selected algorithmic flags in the training configuration.
-    /// </summary>
-    /// <param name="trainingConfiguration">The configuration payload containing the algorithmic flags.</param>
-    /// <param name="frameRateHz">The sampling frequency of the predictions.</param>
-    /// <param name="classes">The array of target classes to optimize for.</param>
-    /// <returns>An orchestrated optimizer that will sequentially exhaust the search spaces of the selected algorithms.</returns>
-    /// <exception cref="ArgumentException">Thrown when no valid consolidation algorithms are selected.</exception>
+    /// <summary>Creates an optimizer that searches all algorithms selected in the training configuration.</summary>
+    /// <param name="trainingConfiguration">The configuration with the selected algorithms.</param>
+    /// <param name="frameRateHz">Rate of the model's prediction frames, in Hz.</param>
+    /// <param name="classes">The classes, in the order of the model's outputs.</param>
+    /// <exception cref="ArgumentException">
+    /// No algorithm is selected, or <paramref name="classes"/> is empty.
+    /// </exception>
     public static IConsolidatorOptimizer GetOptimizer(
         this TrainingConfiguration trainingConfiguration, 
         double frameRateHz, 

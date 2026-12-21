@@ -2,19 +2,13 @@ using Maldact.Client.Indexing;
 
 namespace Maldact.Tests.ClientTests.IndexingTests;
 
-/// <summary>
-/// Provides a self-cleaning, isolated file system sandbox for configuration indexing tests.
-/// </summary>
+/// <summary>Redirects the configuration index to a temporary directory.</summary>
 public sealed class TestEnvironmentFixture : IDisposable
 {
-    /// <summary>
-    /// Gets the absolute path to the isolated test directory.
-    /// </summary>
+    /// <summary>The temporary directory.</summary>
     public string TestDirectory { get; }
 
-    /// <summary>
-    /// Initializes a new isolated test environment.
-    /// </summary>
+    /// <summary>Creates the directory and redirects the index to it.</summary>
     public TestEnvironmentFixture()
     {
         TestDirectory = Path.Combine(Path.GetTempPath(), "Maldact_Test_Sandbox", Guid.NewGuid().ToString());
@@ -23,9 +17,6 @@ public sealed class TestEnvironmentFixture : IDisposable
         IndexingInvariantManager.OverrideSandboxPath(TestDirectory);
     }
 
-    /// <summary>
-    /// Cleans up the test environment variables and forcefully deletes the sandbox directory.
-    /// </summary>
     public void Dispose()
     {
         if (Directory.Exists(TestDirectory))
@@ -36,7 +27,7 @@ public sealed class TestEnvironmentFixture : IDisposable
             }
             catch
             {
-                // swallow aggressive file locks during fast concurrent test teardowns
+                // another test may still hold a file open
             }
         }
     }

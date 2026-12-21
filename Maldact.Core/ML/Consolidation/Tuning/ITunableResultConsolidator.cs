@@ -1,13 +1,8 @@
 namespace Maldact.Core.ML.Consolidation.Tuning;
 
-/// <summary>
-/// Defines a consolidator that can expose its active configuration state for serialization or telemetry.
-/// </summary>
+/// <summary>A consolidator that can report its own parameters, so that tuning can save the best candidate.</summary>
 public interface ITunableResultConsolidator : IResultConsolidator
 {
-    /// <summary>
-    /// Retrieves the DTO representing the current tuning parameters of this consolidator.
-    /// </summary>
-    /// <returns>The configuration object.</returns>
+    /// <summary>Gets the parameters needed to rebuild this consolidator.</summary>
     ConsolidatorConfiguration GetConsolidatorConfiguration();
 }

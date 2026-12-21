@@ -11,32 +11,24 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.CLI.Commands.Connect;
 
-/// <summary>
-/// Configuration settings for parsing connection arguments.
-/// </summary>
+/// <summary>Arguments of <c>connect</c>.</summary>
 public sealed class ConnectSettings : GlobalCommandSettings
 {
-    /// <summary>
-    /// Gets the hostname or IP address of the target server.
-    /// </summary>
+    /// <summary>Host name or IP address of the server.</summary>
     [CommandArgument(0, "[host]")]
     public string Host { get; init; } = string.Empty;
 
-    /// <summary>
-    /// Gets the control channel port of the target server.
-    /// </summary>
+    /// <summary>The server's control port.</summary>
     [CommandArgument(1, "[port]")]
     public int Port { get; init; } = 5000;
 
-    /// <summary>
-    /// Gets the security token required for server authentication.
-    /// </summary>
+    /// <summary>The access key.</summary>
     [CommandArgument(2, "[authToken]")] 
     public string AuthToken { get; init; } = string.Empty;
 }
 
 /// <summary>
-/// Validates server availability and credentials before saving the connection index.
+/// The <c>connect</c> command: logs in to a server and, if that works, saves the connection for later commands.
 /// </summary>
 public sealed class ConnectCommand : AsyncCommand<ConnectSettings>
 {
@@ -60,10 +52,9 @@ public sealed class ConnectCommand : AsyncCommand<ConnectSettings>
 
         try
         {
-            // wrap client in a disposal block to immediately drop the socket after validation
+            // only checks the connection, later commands open their own
             await using var client = await MaldactClient.ConnectAsync(connection);
             
-            // save the active connection configuration only if the authentication pass succeeds
             GlobalConnectionStateIndexManager.SetNewState(connection);
             
             Terminal.Out.MarkupLine("[bold green]✔ Connection verified and saved successfully.[/]");

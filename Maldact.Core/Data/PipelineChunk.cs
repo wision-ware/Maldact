@@ -4,9 +4,7 @@ using Microsoft.Extensions.ObjectPool;
 
 namespace Maldact.Core.Data;
 
-/// <summary>
-/// Represents the strict lifecycle states of a data chunk as it moves through the processing pipeline.
-/// </summary>
+/// <summary>The stages a <see cref="PipelineChunk"/> passes through, in order.</summary>
 public enum ChunkState
 {
     Initial,
@@ -16,10 +14,12 @@ public enum ChunkState
     Disposed
 }
 
-/// <summary>
-/// A state-machine driven data carrier that manages zero-allocation memory pooling.
-/// Safely transitions data through preprocessing, inference, and consolidation without leaking unmanaged arrays.
-/// </summary>
+/// <summary>Carries a block of frames through preprocessing, inference, and consolidation.</summary>
+/// <remarks>
+/// The data lives in a buffer rented from <see cref="ArrayPool{T}"/>, stored row by row as [frame * features +
+/// feature]. Each stage writes into a newly rented buffer and returns the previous one, so spans obtained earlier
+/// become invalid. Dispose the chunk to return the buffer. Not thread-safe.
+/// </remarks>
 public sealed class PipelineChunk : IDisposable
 {
     private float[] _activeBuffer;
@@ -29,24 +29,22 @@ public sealed class PipelineChunk : IDisposable
     private static readonly ObjectPool<PipelineChunk> _chunkPool = 
         new DefaultObjectPool<PipelineChunk>(new DefaultPooledObjectPolicy<PipelineChunk>());
 
-    /// <summary>
-    /// Gets the current lifecycle state of the pipeline chunk.
-    /// </summary>
+    /// <summary>The stage the chunk has reached.</summary>
     public ChunkState State { get; private set; }
 
-    /// <summary>
-    /// Safely exposes the current valid data to the caller without exposing the underlying pooled array.
-    /// </summary>
-    /// <exception cref="ObjectDisposedException">Thrown if the chunk has already been disposed.</exception>
+    /// <summary>The current contents: raw frames, then preprocessed frames, then class probabilities.</summary>
+    /// <exception cref="ObjectDisposedException">The chunk has been disposed.</exception>
     public ReadOnlySpan<float> CurrentData => 
         State != ChunkState.Disposed 
             ? _activeBuffer.AsSpan(0, _activeLength) 
             : throw new ObjectDisposedException(nameof(PipelineChunk));
 
-    // The required parameterless constructor for the ObjectPool
+    /// <summary>Creates an empty chunk for the object pool. Use <see cref="Rent"/> instead.</summary>
     public PipelineChunk() { }
     
-    // The new initialization logic that resets a recycled chunk
+    /// <summary>Prepares a pooled chunk for reuse and rents a buffer for it. The buffer is not cleared.</summary>
+    /// <param name="frames">Number of frames.</param>
+    /// <param name="featureDim">Number of features per frame.</param>
     public void Initialize(int frames, int featureDim)
     {
         if (frames <= 0) throw new ArgumentOutOfRangeException(nameof(frames));
@@ -55,10 +53,15 @@ public sealed class PipelineChunk : IDisposable
         _activeLength = frames * featureDim;
         _activeBuffer = ArrayPool<float>.Shared.Rent(_activeLength);
         State = ChunkState.Initial;
-        _finalResults = null; // Clear any residual references to allow GC
+        _finalResults = null;
     }
 
-    // The factory method
+    /// <summary>
+    /// Gets a chunk from the pool with room for the given number of frames. The contents are undefined until
+    /// written.
+    /// </summary>
+    /// <param name="frames">Number of frames.</param>
+    /// <param name="featureDim">Number of features per frame.</param>
     public static PipelineChunk Rent(int frames, int featureDim)
     {
         var chunk = _chunkPool.Get();
@@ -66,13 +69,9 @@ public sealed class PipelineChunk : IDisposable
         return chunk;
     }
 
-    /// <summary>
-    /// Initializes a new pipeline chunk by flattening a legacy jagged array into a rented pool buffer.
-    /// Maintained for backwards compatibility with local batch testing and dataset creation.
-    /// </summary>
-    /// <param name="jaggedInput">The initial multi-dimensional sensor data to be processed.</param>
-    /// <param name="featureDim">The number of features per temporal frame.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the input array is null.</exception>
+    /// <summary>Creates a chunk by copying a jagged array.</summary>
+    /// <param name="jaggedInput">The frames, indexed as [frame][feature].</param>
+    /// <param name="featureDim">Number of features per frame.</param>
     public PipelineChunk(float[][] jaggedInput, int featureDim)
     {
         if (jaggedInput == null) throw new ArgumentNullException(nameof(jaggedInput));
@@ -89,30 +88,28 @@ public sealed class PipelineChunk : IDisposable
         State = ChunkState.Initial;
     }
 
-    /// <summary>
-    /// Decodes raw network bytes directly into the rented float buffer, bypassing intermediate array allocations.
-    /// </summary>
-    /// <param name="sourceBuffer">The raw byte buffer from the network stream.</param>
-    /// <param name="sourceOffset">The starting byte index in the source buffer.</param>
-    /// <param name="bytesToDecode">The total number of bytes to copy.</param>
-    /// <exception cref="InvalidOperationException">Thrown if called on a chunk that is not in the Initial state.</exception>
-    /// <exception cref="ArgumentNullException">Thrown if the source buffer is null.</exception>
+    /// <summary>Fills the chunk from raw 32-bit floats in the machine's byte order.</summary>
+    /// <param name="sourceBuffer">The buffer to read from.</param>
+    /// <param name="sourceOffset">Index of the first byte to read.</param>
+    /// <param name="bytesToDecode">Number of bytes to read.</param>
+    /// <exception cref="InvalidOperationException">The chunk has already been processed.</exception>
     public void DecodeRawNetworkBytes(byte[] sourceBuffer, int sourceOffset, int bytesToDecode)
     {
         if (State != ChunkState.Initial) throw new InvalidOperationException("Can only decode into an uninitialized initial chunk.");
         if (sourceBuffer == null) throw new ArgumentNullException(nameof(sourceBuffer));
         
-        // Directly copy bytes into the floating-point memory space safely
         Buffer.BlockCopy(sourceBuffer, sourceOffset, _activeBuffer, 0, bytesToDecode);
     }
 
-    /// <summary>
-    /// Advances the pipeline step. Rents a new array for the output, and safely returns the old one.
-    /// </summary>
-    /// <param name="requiredLength">The size of the contiguous array needed for the next processing step.</param>
-    /// <returns>A writable Span for the preprocessor to dump its results into.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown if the chunk has already been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if called after the chunk has reached the inference stage.</exception>
+    /// <summary>Starts a preprocessing step and gives it a new buffer to write to.</summary>
+    /// <param name="requiredLength">Number of values the step will write.</param>
+    /// <returns>The new buffer. Its contents are undefined, so the step must write or clear every value.</returns>
+    /// <exception cref="ObjectDisposedException">The chunk has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">The chunk has already passed inference.</exception>
+    /// <remarks>
+    /// A span read from <see cref="CurrentData"/> before this call points to the returned buffer, and stays
+    /// readable only until the pool hands that buffer to someone else.
+    /// </remarks>
     public Span<float> AdvancePreprocessingStep(int requiredLength)
     {
         if (State == ChunkState.Disposed) throw new ObjectDisposedException(nameof(PipelineChunk));
@@ -123,12 +120,12 @@ public sealed class PipelineChunk : IDisposable
     }
 
     /// <summary>
-    /// Transitions the chunk from preprocessing to inference, preparing the buffer for raw probabilities.
+    /// Moves the chunk to <see cref="ChunkState.Inferred"/> and provides the buffer for the model's output.
     /// </summary>
-    /// <param name="requiredLength">The required size of the probability output buffer.</param>
-    /// <returns>A writable Span for the machine learning engine to dump its probabilities into.</returns>
-    /// <exception cref="ObjectDisposedException">Thrown if the chunk has already been disposed.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if the chunk has already been transitioned to inference.</exception>
+    /// <param name="requiredLength">Number of probabilities the model will write.</param>
+    /// <returns>The output buffer, with undefined contents.</returns>
+    /// <exception cref="ObjectDisposedException">The chunk has been disposed.</exception>
+    /// <exception cref="InvalidOperationException">The chunk has already passed inference.</exception>
     public Span<float> TransitionToInference(int requiredLength)
     {
         if (State == ChunkState.Disposed) throw new ObjectDisposedException(nameof(PipelineChunk));
@@ -139,10 +136,13 @@ public sealed class PipelineChunk : IDisposable
     }
 
     /// <summary>
-    /// Consolidates the chunk. Saves the final discrete events and frees the unmanaged float array back to the system pool.
+    /// Moves the chunk to <see cref="ChunkState.Consolidated"/>, stores the results, and returns the data buffer to
+    /// the pool.
     /// </summary>
-    /// <param name="results">The discrete, consolidated classification events.</param>
-    /// <exception cref="InvalidOperationException">Thrown if attempting to consolidate a chunk that has not yet passed through inference.</exception>
+    /// <param name="results">The detected events.</param>
+    /// <exception cref="InvalidOperationException">
+    /// The chunk is not in the <see cref="ChunkState.Inferred"/> state.
+    /// </exception>
     public void TransitionToConsolidated(ResultEntry[] results)
     {
         if (State != ChunkState.Inferred) throw new InvalidOperationException("Can only consolidate inferred chunks.");
@@ -157,20 +157,17 @@ public sealed class PipelineChunk : IDisposable
         }
     }
 
-    /// <summary>
-    /// Yields the final result entries for insertion into the Result Repository.
-    /// </summary>
-    /// <returns>An array of consolidated result entries.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if the chunk is not fully consolidated.</exception>
+    /// <summary>Gets the results stored by <see cref="TransitionToConsolidated"/>.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The chunk is not in the <see cref="ChunkState.Consolidated"/> state.
+    /// </exception>
     public ResultEntry[] YieldFinal()
     {
         if (State != ChunkState.Consolidated) throw new InvalidOperationException("Chunk is not fully consolidated.");
         return _finalResults;
     }
 
-    /// <summary>
-    /// Internal helper to swap pooled buffers securely without leaking memory.
-    /// </summary>
+    /// <summary>Rents a new buffer and returns the old one to the pool.</summary>
     private Span<float> AdvanceBuffer(int requiredLength)
     {
         float[] nextBuffer = ArrayPool<float>.Shared.Rent(requiredLength);
@@ -187,12 +184,14 @@ public sealed class PipelineChunk : IDisposable
     }
     
     /// <summary>
-    /// BACKDOOR: Bypasses the standard pipeline lifecycle to explicitly inject pre-computed inference data from disk.
-    /// Exclusively used by the Consolidator Tuning Loop to evaluate cached predictions without re-running ML models.
+    /// Fills a new chunk with previously computed probabilities and moves it straight to
+    /// <see cref="ChunkState.Inferred"/>. Lets consolidator tuning replay predictions without running the model
+    /// again.
     /// </summary>
-    /// <param name="sourceBuffer">The raw byte buffer loaded from disk.</param>
-    /// <param name="sourceOffset">The starting byte index in the source buffer.</param>
-    /// <param name="bytesToDecode">The total number of bytes to copy.</param>
+    /// <param name="sourceBuffer">The buffer to read from.</param>
+    /// <param name="sourceOffset">Index of the first byte to read.</param>
+    /// <param name="bytesToDecode">Number of bytes to read.</param>
+    /// <exception cref="InvalidOperationException">The chunk has already been processed.</exception>
     public void LoadInferredStateFromBytes(byte[] sourceBuffer, int sourceOffset, int bytesToDecode)
     {
         if (State != ChunkState.Initial) throw new InvalidOperationException("Can only load inferred state into an uninitialized chunk.");
@@ -203,7 +202,8 @@ public sealed class PipelineChunk : IDisposable
     }
 
     /// <summary>
-    /// The ultimate fail-safe. Guarantees the array is returned to the pool even if a CancellationToken aborts the pipeline.
+    /// Returns the data buffer and the chunk itself to their pools. Safe to call in any state, but the chunk must
+    /// not be used afterwards.
     /// </summary>
     public void Dispose()
     {

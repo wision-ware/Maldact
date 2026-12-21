@@ -9,9 +9,7 @@ using Maldact.Core.ML.Consolidation.Tuning;
 
 namespace Maldact.Tests.BackendTests.MLTests.PackagingTests;
 
-/// <summary>
-/// Verifies the zero-disk streaming, compression, polymorphic deserialization, and deep validation mechanics of the ArtifactManager.
-/// </summary>
+/// <summary>Tests <see cref="ArtifactManager"/>.</summary>
 public class ArtifactManagerTests
 {
     [Fact]
@@ -41,7 +39,6 @@ public class ArtifactManagerTests
             finishedArtifact.ConsolidatorConfiguration.Should().BeOfType<BasicConfiguration>();
             ((BasicConfiguration)finishedArtifact.ConsolidatorConfiguration).Threshold.Should().Be(0.8f);
 
-            // verify native tensor boundaries survived zero-copy binary streaming
             var originalWeights = originalArtifact.Parameters.ToBytes();
             var hydratedWeights = finishedArtifact.Parameters.ToBytes();
             
@@ -60,7 +57,7 @@ public class ArtifactManagerTests
         // arrange
         string zipPath = Path.Combine(Path.GetTempPath(), $"invalid_artifact_{Guid.NewGuid()}.zip");
         
-        // clone a valid artifact but strip a deeply nested [Required] constraint
+        // valid except for a missing required property
         var invalidArtifact = CreateValidDummyArtifact() with
         {
             Specification = new ModelSpecification
@@ -71,7 +68,7 @@ public class ArtifactManagerTests
                 OutputDimension = 2,
                 WindowSize = 50,
                 WindowStride = 10,
-                Gru = null // forces shallow validation failure on the component model
+                Gru = null
             }
         };
 
@@ -111,7 +108,7 @@ public class ArtifactManagerTests
 
         try
         {
-            // manually construct a malformed zip archive omitting the binary weights
+            // an archive without weights.bin
             await using (var fileStream = new FileStream(zipPath, FileMode.Create, FileAccess.Write))
             using (var archive = new ZipArchive(fileStream, ZipArchiveMode.Create))
             {
@@ -132,9 +129,7 @@ public class ArtifactManagerTests
         }
     }
 
-    /// <summary>
-    /// Constructs a fully compliant artifact graph satisfying all [Required] attributes for E2E streaming tests.
-    /// </summary>
+    /// <summary>Creates an artifact that passes validation.</summary>
     private static DeploymentArtifact CreateValidDummyArtifact()
     {
         byte[] dummyWeights = new byte[256];

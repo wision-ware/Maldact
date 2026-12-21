@@ -6,9 +6,7 @@ using Maldact.Core.ML.Consolidation.Tuning;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests;
 
-/// <summary>
-/// Verifies the mathematical accumulation, hang-frame hysteresis, and zero-allocation buffer resets of the Threshold Consolidator.
-/// </summary>
+/// <summary>Tests <see cref="ThresholdAttentionResultConsolidator"/>.</summary>
 public class ThresholdAttentionResultConsolidatorTests
 {
     private readonly ClassificationClass[] _dummyClasses = 

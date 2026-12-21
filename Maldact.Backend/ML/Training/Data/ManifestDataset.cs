@@ -8,10 +8,7 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Training.Data;
 
-/// <summary>
-/// The core data loading engine. Maps JSON dataset manifests to physical binary files 
-/// and marshals byte streams into ML-ready floating-point feature tensors.
-/// </summary>
+/// <summary>Reads training and validation data from a preprocessed dataset. Reading is thread-safe.</summary>
 public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRawLabeledTrainingDataLoader
 {
     private const int BufferSize = 4096;
@@ -31,9 +28,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
     /// <inheritdoc />
     public ClassificationClass[] Classes { get; }
 
-    /// <summary>
-    /// The mathematical signal processing pipeline applied to the dataset prior to tensor compilation.
-    /// </summary>
+    /// <summary>The preprocessing that was applied to the dataset.</summary>
     public PreprocessingContract? Preprocessing => _manifest.Preprocessing;
 
     private ManifestDataset(string datasetDirectory, DatasetManifest manifest, int? rngSeed)
@@ -44,15 +39,13 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         _rng = new Random(rngSeed ?? Environment.TickCount);
     }
 
-    /// <summary>
-    /// Asynchronously loads the dataset manifest from disk, validates its structural integrity, 
-    /// and initializes pointers to the required binary streams.
-    /// </summary>
-    /// <param name="directoryPath">The absolute or relative path to the directory containing 'dataset.processed.json'.</param>
-    /// <param name="rngSeed">An optional seed to ensure deterministic random sampling during training.</param>
-    /// <returns>A fully initialized and memory-mapped ManifestDataset instance.</returns>
-    /// <exception cref="FileNotFoundException">Thrown when the manifest file or its referenced binaries cannot be located.</exception>
-    /// <exception cref="InvalidDataException">Thrown when the manifest JSON is malformed or conceptually invalid.</exception>
+    /// <summary>Opens a preprocessed dataset.</summary>
+    /// <param name="directoryPath">Directory that contains <c>dataset.processed.json</c>.</param>
+    /// <param name="rngSeed">
+    /// Seed for picking random windows, or <see langword="null"/> for a different order on every run.
+    /// </param>
+    /// <exception cref="FileNotFoundException">The manifest or one of its recordings does not exist.</exception>
+    /// <exception cref="InvalidDataException">The manifest is invalid.</exception>
     public static async Task<ManifestDataset> LoadAsync(string directoryPath, int? rngSeed)
     {
         // todo implement default name passing to decouple form DatasetBaker
@@ -72,12 +65,9 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         return dataset;
     }
 
-    /// <summary>
-    /// Pre-allocates OS file handles and computes event maps to prevent disk bottlenecks during hot training loops.
-    /// </summary>
+    /// <summary>Opens all recordings and converts their events.</summary>
     private void InitializeFileStreams()
     {
-        // cache class definitions for O(1) resolution during event mapping
         var eventLookup = Classes.ToDictionary(c => c.ClassName, c => c);
 
         InitializeStreamType(_openTrainingStreams, _manifest.TrainingStreams, eventLookup);
@@ -116,7 +106,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         StreamManifest randomStreamInfo;
         double randomStartMs;
 
-        // lock rng to prevent race conditions during concurrent worker thread sampling
+        // Random isn't thread-safe
         lock (_rng)
         {
             randomStreamInfo = _manifest.TrainingStreams[_rng.Next(_manifest.TrainingStreams.Count)];
@@ -134,7 +124,6 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         var startOffset = TimeSpan.FromMilliseconds(randomStartMs);
         var endOffset = startOffset + windowDuration;
 
-        // compute absolute disk offsets
         long startSampleIndex = (long)Math.Round(startOffset.TotalSeconds * SampleRateHz);
         int windowSamples = (int)Math.Round(windowDuration.TotalSeconds * SampleRateHz);
         long byteOffset = startSampleIndex * featureDimension * sizeof(float);
@@ -166,7 +155,6 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         
             TimeSpan currentOffset = TimeSpan.Zero;
         
-            // slide window across the file until the trailing edge exceeds duration
             while (currentOffset + windowDuration <= TimeSpan.FromMilliseconds(streamInfo.DurationMs))
             {
                 long startSampleIndex = (long)Math.Round(currentOffset.TotalSeconds * SampleRateHz);
@@ -199,7 +187,6 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         
         int bytesPerFrame = featureDim * sizeof(float);
         
-        // rent buffer to eliminate LOH allocations during high-throughput validation
         byte[] buffer = ArrayPool<byte>.Shared.Rent(BufferSize * bytesPerFrame);
         try
         {
@@ -249,7 +236,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         {
             var streamEvents = _parsedEvents[streamInfo.FileName];
 
-            // shift event times to align with the flattened global timeline
+            // recordings are joined into one timeline, so shift events by the length of the previous recordings
             foreach (var ev in streamEvents)
             {
                 absoluteEvents.Add(new AbsoluteEvent
@@ -261,7 +248,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
                 );
             }
 
-            // advance timeline by calculating exact duration from physical bytes
+            // use the real file length, which can differ from the duration in the manifest
             var fileStream = _openCrossValidationStreams[streamInfo.FileName];
             long totalFrames = fileStream.Length / bytesPerFrame;
             
@@ -272,15 +259,13 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         return absoluteEvents.ToArray();
     }
 
-    /// <summary>
-    /// Thread-safe I/O helper that marshals physical disk bytes into managed floating-point arrays.
-    /// </summary>
-    /// <param name="fileStream">The target stream to read from.</param>
-    /// <param name="byteOffset">The absolute physical byte offset in the file.</param>
-    /// <param name="windowSamples">The total number of temporal frames to read.</param>
-    /// <param name="featureDimension">The number of features per temporal frame.</param>
-    /// <returns>A 2D jagged array representing [TimeSteps][Features].</returns>
-    /// <exception cref="EndOfStreamException">Thrown if the file truncates before the requested window length.</exception>
+    /// <summary>Reads consecutive frames from a file.</summary>
+    /// <param name="fileStream">The file to read from.</param>
+    /// <param name="byteOffset">Position of the first frame, in bytes.</param>
+    /// <param name="windowSamples">Number of frames to read.</param>
+    /// <param name="featureDimension">Number of features per frame.</param>
+    /// <returns>The frames, indexed as [timestep][feature].</returns>
+    /// <exception cref="EndOfStreamException">The file ends before the last frame.</exception>
     private float[][] ReadFeatureWindow(FileStream fileStream, long byteOffset, int windowSamples, int featureDimension)
     {
         int bytesToRead = windowSamples * featureDimension * sizeof(float);
@@ -288,7 +273,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         byte[] buffer = ArrayPool<byte>.Shared.Rent(bytesToRead);
         try
         {
-            // use RandomAccess to prevent thread race conditions over mutable Seek pointers
+            // RandomAccess doesn't move the shared file position, so threads can read in parallel
             int bytesRead = RandomAccess.Read(fileStream.SafeFileHandle, buffer.AsSpan(0, bytesToRead), byteOffset);
             if (bytesRead != bytesToRead)
                 throw new EndOfStreamException($"Failed to read full window. Expected {bytesToRead} bytes, got {bytesRead}.");
@@ -309,9 +294,7 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
         }
     }
 
-    /// <summary>
-    /// Releases all underlying OS file handles associated with the parsed binary streams.
-    /// </summary>
+    /// <summary>Closes all files.</summary>
     public void Dispose()
     {
         foreach (var fs in _openTrainingStreams.Values) fs.Dispose();

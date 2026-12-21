@@ -13,21 +13,34 @@ using System.IO;
 using System.Threading.Tasks;
 using Microsoft.ML;
 
-/// <summary>
-/// Orchestrates tree-based training loops with memory-efficient streaming and stochastic multi-label resolution.
-/// </summary>
+/// <summary>Trains a tree ensemble with ML.NET, using one binary classifier per class.</summary>
+/// <remarks>
+/// Trees support only one class per window. If several classes are active, one is picked at random. Windows without
+/// an event are labeled as class 0. At least two classes are required.
+/// </remarks>
 public class TreeTrainingLoop : ITrainingLoop
 {
+    /// <summary>The supported tree ensembles.</summary>
     public enum TreeType { RandomForest, XgBoost }
     
+    /// <summary>The kind of ensemble. <see cref="TreeType.XgBoost"/> is trained with LightGBM.</summary>
     public required TreeType EnsembleType { get; init; }
+    /// <summary>Number of trees per class.</summary>
     public required int NumberOfTrees { get; init; }
+    /// <summary>Maximum depth of a tree. Applied as a limit of 2^depth leaves.</summary>
     public required int MaxDepth { get; init; }
+    /// <summary>Number of classes.</summary>
     public required int NumClasses { get; init; }
+    /// <summary>
+    /// Seed for picking labels and for ML.NET, or <see langword="null"/> for a different result on every run.
+    /// </summary>
     public int? Seed { get; init; } = null;
 
     /// <inheritdoc />
-    /// <exception cref="InvalidOperationException">Thrown if the data loader loads no data.</exception>>
+    /// <exception cref="InvalidOperationException">The data loader returned no batches.</exception>
+    /// <remarks>
+    /// Reports progress twice: when training starts, and when it ends with the log-loss on the validation data.
+    /// </remarks>
     public async Task<IModelParameters> RunAsync(
         IFormattedLabeledTrainingDataLoader dataLoader, 
         IProgress<EpochMetrics>? progress = null, 
@@ -40,7 +53,7 @@ public class TreeTrainingLoop : ITrainingLoop
             var mlContext = new MLContext(seed: Seed);
             var rng = Seed.HasValue ? new Random(Seed.Value) : new Random();
             
-            // dynamically resolve feature dimension from the first batch to satisfy ML.NET's strict fixed-vector schema requirements
+            // ML.NET needs to know the vector length up front
             var firstBatch = dataLoader.GenerateBatches().FirstOrDefault();
             if (firstBatch == null) throw new InvalidOperationException("Data loader yielded no training batches.");
             
@@ -50,20 +63,19 @@ public class TreeTrainingLoop : ITrainingLoop
 
             var rawDataList = UnrollBatches(dataLoader.GenerateBatches(), NumClasses, rng).ToList();
             
-            // guarantee ML.NETs internal dynamic mapping is flawless by injecting dummy rows for missing classes
+            // ML.NET only learns classes that it sees, so add an empty row for each missing one
             for (uint c = 0; c < NumClasses; c++)
             {
                 if (rawDataList.All(r => r.Label != c))
                 {
                     rawDataList.Add(new TreeDataRow 
                     { 
-                        Features = new float[featureDimension], // blank features naturally evaluate to low confidence
+                        Features = new float[featureDimension],
                         Label = c 
                     });
                 }
             }
             
-            // inject strict schema definition during lazy evaluation
             var trainDataView = mlContext.Data.LoadFromEnumerable(rawDataList, schemaDef);
             
             var pipeline = mlContext.Transforms.Conversion.MapValueToKey("Label")
@@ -88,9 +100,7 @@ public class TreeTrainingLoop : ITrainingLoop
         }, cancellationToken);
     }
     
-    /// <summary>
-    /// Builds the training estimator for a given context
-    /// </summary>
+    /// <summary>Creates the ML.NET trainer for the selected ensemble.</summary>
     private ITrainerEstimator<ISingleFeaturePredictionTransformer<object>, object> BuildTreeTrainer(MLContext mlContext)
     {
         int leaves = (int)Math.Pow(2, MaxDepth);
@@ -107,10 +117,7 @@ public class TreeTrainingLoop : ITrainingLoop
         };
     }
 
-    /// <summary>
-    /// streams batch data into flattened rows. 
-    /// if multiple labels are active, one is sampled at random to approximate multi-label distribution.
-    /// </summary>
+    /// <summary>Converts batches to rows with a single label each.</summary>
     private IEnumerable<TreeDataRow> UnrollBatches(IEnumerable<FormattedLabeledBatch> batches, int numClasses, Random rng)
     {
         int[] activeIndices = new int[numClasses];

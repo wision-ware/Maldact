@@ -4,9 +4,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.CoreTests.ResultsTests;
 
-/// <summary>
-/// Verifies instantiation and layout constraints for the ResultEntry DTO.
-/// </summary>
+/// <summary>Tests <see cref="ResultEntry"/>.</summary>
 public class ResultEntryTests
 {
     [Fact]
@@ -31,7 +29,6 @@ public class ResultEntryTests
         entry.Score.Should().Be(score);
         entry.Id.Should().Be(id);
 
-        // ensure ToString executes without crashing
         entry.ToString().Should().Contain("TestFault").And.Contain(id);
     }
 }

@@ -8,10 +8,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.InferenceTests;
 
-/// <summary>
-/// Verifies the execution order, cooperative cancellation, and zero-allocation routing 
-/// of the top-level inference orchestrator.
-/// </summary>
+/// <summary>Tests <see cref="InferenceEngine"/>.</summary>
 public class InferenceEngineTests
 {
     [Fact]
@@ -72,7 +69,7 @@ public class InferenceEngineTests
             new SpyPreprocessor(executionLog));
 
         using var cts = new CancellationTokenSource();
-        cts.Cancel(); // trip the token before execution
+        cts.Cancel();
         
         using var chunk = PipelineChunk.Rent(1, 10);
 
@@ -104,7 +101,7 @@ public class InferenceEngineTests
         public void Process(PipelineChunk chunk)
         {
             _log.Add("Preprocess");
-            // Mutate state so next step doesn't throw InvalidOperationException
+            // move the chunk to the state that the next step expects
             chunk.AdvancePreprocessingStep(chunk.CurrentData.Length);
         }
     }
@@ -119,7 +116,6 @@ public class InferenceEngineTests
         public void Classify(PipelineChunk chunk)
         {
             _log.Add("Classify");
-            // Mutate state to Inferred
             chunk.TransitionToInference(chunk.CurrentData.Length);
         }
 
@@ -135,7 +131,6 @@ public class InferenceEngineTests
         public void Consolidate(PipelineChunk chunk)
         {
             _log.Add("Consolidate");
-            // Mutate state to Consolidated
             chunk.TransitionToConsolidated(Array.Empty<ResultEntry>());
         }
     }

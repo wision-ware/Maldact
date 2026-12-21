@@ -10,8 +10,6 @@ namespace Maldact.Tests.IntegrationTests;
 [Collection("Integration")]
 public sealed class TrainingDeterminismIntegrationTests : IntegrationTestBase
 {
-    // Assume _sampleTrainingConfig, _sampleManifest, and _sampleContract 
-    // are available from your constructor setup!
     
     [Theory]
     [InlineData(ModelSpecification.AlgorithmType.Cnn)]
@@ -27,14 +25,14 @@ public sealed class TrainingDeterminismIntegrationTests : IntegrationTestBase
         Directory.CreateDirectory(datasetSrcDir);
         this.Out.Profile.Width = 300;
 
-        // Force a strict random seed and keep training short
+        // Fixed seed and short training
         var deterministicConfig = _sampleTrainingConfig with 
         { 
             RandomSeed = 42,
             MaxEpochs = 2, 
             BatchSize = 5,
             BatchesPerEpoch = 10,
-            Device = TrainingConfiguration.DeviceType.Cpu // Enforce CPU (CUDA can sometimes introduce non-determinism)
+            Device = TrainingConfiguration.DeviceType.Cpu // training on CUDA may not be deterministic
         };
         
         string trainConfigPath = Path.Combine(workspaceDir, "training.json");
@@ -90,8 +88,6 @@ public sealed class TrainingDeterminismIntegrationTests : IntegrationTestBase
             "--train-config", trainConfigPath, "--model-spec", modelSpecPath
         });
         
-        // Reset global states just in case
-        // GlobalConfigurationIndexManager.ResetForTesting(); 
 
         int exitCode2 = await App.RunAsync(new[]
         {
@@ -111,7 +107,7 @@ public sealed class TrainingDeterminismIntegrationTests : IntegrationTestBase
         using var archive1 = ZipFile.OpenRead(outputZip1);
         using var archive2 = ZipFile.OpenRead(outputZip2);
 
-        // Ensure both ZIPs generated the exact same number of files (e.g., parameters.bin, model.json)
+        // Both archives must contain the same files
         archive1.Entries.Count.Should().Be(archive2.Entries.Count, "Both deployments should contain the same number of files");
 
         foreach (var entry1 in archive1.Entries)
@@ -159,7 +155,6 @@ public sealed class TrainingDeterminismIntegrationTests : IntegrationTestBase
             }
             else
             {
-                // Standard byte-for-byte comparison for Torch weights, JSON configs, and manifests
                 bytes1.SequenceEqual(bytes2).Should().BeTrue(
                     $"Algorithm {algorithmType} failed determinism check on file '{entry1.FullName}'.");
             }

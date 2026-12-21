@@ -6,10 +6,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests.TuningTests.OptimizersTests;
 
-/// <summary>
-/// Verifies the round-robin candidate yielding, score routing, and exhaustion states 
-/// of the sequential composite optimizer.
-/// </summary>
+/// <summary>Tests <see cref="SequentialCompositeOptimizer"/>.</summary>
 public class SequentialCompositeOptimizerTests
 {
     [Fact]

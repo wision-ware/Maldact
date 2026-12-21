@@ -10,33 +10,24 @@ using Maldact.Core.Results;
 
 namespace Maldact.CLI.Commands.Stream;
 
-/// <summary>
-/// Defines the command-line arguments and flags accepted by the binary data streaming command.
-/// </summary>
+/// <summary>Arguments of <c>stream</c>.</summary>
 public sealed class StreamSettings : GlobalCommandSettings
 {
     /// <summary>
-    /// Initializes the optional initial temporal reference index for the synchronization header.
+    /// Time of the first frame: a date and time, or an offset in milliseconds. Defaults to the current time.
     /// </summary>
     [CommandOption("-t")] 
     public string? InitialTime { get; init; }
     
-    /// <summary>
-    /// Specify a file to read from instead of the standard input
-    /// </summary>
+    /// <summary>File to stream instead of standard input.</summary>
     [CommandOption("-f|--file")] 
     public string? FilePath { get; init; }
 }
 
-/// <summary>
-/// Orchestrates zero-allocation, high-throughput ingestion of raw binary telemetry streams from standard input.
-/// </summary>
+/// <summary>The <c>stream</c> command: sends raw 32-bit floats from a file or standard input to the server.</summary>
 public sealed class StreamCommand : AsyncCommand<StreamSettings>
 {
-    /// <summary>
-    /// Function pointer used to fetch the standard input stream. 
-    /// Defaults to the raw OS pipe handle, but can be overridden during integration tests.
-    /// </summary>
+    /// <summary>Opens standard input. Replaced in tests.</summary>
     internal static Func<System.IO.Stream> GetStandardInputStream { get; set; } = Console.OpenStandardInput;
     
     private const int TargetBufferBytes = 64 * 1024; 
@@ -70,7 +61,7 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
         byte[] byteBuffer = new byte[TargetBufferBytes];
         float[] floatBuffer = new float[TargetBufferBytes/sizeof(float)];
 
-        long totalBytesIngested = 0; // track the lifetime ingestion
+        long totalBytesIngested = 0;
 
         try
         {
@@ -83,7 +74,6 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
                     
                     if (read == 0) 
                     {
-                        // warn user in case of instant pipe disconnect
                         if (totalBytesIngested == 0 && bytesRead == 0)
                         {
                             Terminal.Error.MarkupLine("\n[bold red]✖ FATAL: Stream disconnected instantly with 0 bytes read.[/]");

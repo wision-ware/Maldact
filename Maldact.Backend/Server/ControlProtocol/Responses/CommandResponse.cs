@@ -5,39 +5,29 @@ using System.Text;
 
 namespace Maldact.Backend.Server.ControlProtocol.Responses;
 
-/// <summary>
-/// Represents a structured protocol response resulting from a command execution.
-/// </summary>
-/// <param name="ResponseType">The resolution classification of the command.</param>
-/// <param name="Message">The primary message or status line of the output.</param>
-/// <param name="Payload">The optional multiline data payload associated with the command.</param>
+/// <summary>The response to a command.</summary>
+/// <param name="ResponseType">Outcome of the command.</param>
+/// <param name="Message">Text for the first line of the response.</param>
+/// <param name="Payload">Additional output, sent after the first line.</param>
 public sealed record CommandResponse(CommandResponse.Type ResponseType, string Message, object? Payload = null)
 {
-    /// <summary>
-    /// Defines the classification states for a command response.
-    /// </summary>
+    /// <summary>The outcome of a command.</summary>
     public enum Type
     {
-        /// <summary>
-        /// The command executed successfully.
-        /// </summary>
+        /// <summary>The command succeeded.</summary>
         Ok = 0,
         
-        /// <summary>
-        /// The command established a continuous stream.
-        /// </summary>
+        /// <summary>A stream was reserved. The message holds the port and token to connect with.</summary>
         Stream = 1,
         
-        /// <summary>
-        /// The command encountered a critical fault.
-        /// </summary>
+        /// <summary>The command failed. The message holds the reason.</summary>
         Error = 2
     }
     
     /// <summary>
-    /// Serializes the response into the proprietary plain-text framing protocol.
+    /// Formats the response as sent to the client: a status line, followed by the payload between <c>[PAYLOAD
+    /// START]</c> and <c>[PAYLOAD END]</c> if there is one.
     /// </summary>
-    /// <returns>The serialized protocol payload.</returns>
     public override string ToString()
     {
         string identifier = ResponseType switch
@@ -60,24 +50,17 @@ public sealed record CommandResponse(CommandResponse.Type ResponseType, string M
     }
 }
 
-/// <summary>
-/// Provides high-performance extension methods for transmitting responses across network boundaries.
-/// </summary>
+/// <summary>Sends command responses to clients.</summary>
 public static class CommandResponseExtensions 
 {
-    /// <summary>
-    /// Serializes and asynchronously writes the command response to the active network socket.
-    /// </summary>
-    /// <param name="stream">The active client network stream.</param>
-    /// <param name="response">The response payload to transmit.</param>
-    /// <param name="cancellationToken">The token to monitor for cancellation requests.</param>
-    /// <returns>A task representing the asynchronous write operation.</returns>
+    /// <summary>Sends a response.</summary>
+    /// <param name="stream">The connection to the client.</param>
+    /// <param name="response">The response to send.</param>
+    /// <param name="cancellationToken">Cancels sending.</param>
     public static async Task WriteAsync(this SslStream stream, CommandResponse response, CancellationToken cancellationToken)
     {
-        // rent buffer or use standard memory allocation for the protocol string payload
         byte[] messageBytes = Encoding.UTF8.GetBytes(response.ToString());
         
-        // strictly uses ReadOnlyMemory representation for optimized I/O pipeline dispatching
         await stream.WriteAsync(messageBytes.AsMemory(), cancellationToken);
     }
 }

@@ -2,10 +2,8 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.ModelParameters;
 
-/// <summary>
-/// Holds the serialized state dictionary for a trained TorchSharp neural network.
-/// </summary>
-/// <param name="Payload">The native tensor parameters copied into a zero-copy managed memory buffer.</param>
+/// <summary>The weights of a GRU or CNN model, in TorchSharp's format.</summary>
+/// <param name="Payload">The serialized weights.</param>
 public sealed record TorchModelParameters(ReadOnlyMemory<byte> Payload) : IModelParameters
 {
     /// <inheritdoc />

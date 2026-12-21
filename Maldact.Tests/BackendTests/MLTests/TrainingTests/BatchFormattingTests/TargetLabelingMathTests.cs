@@ -112,7 +112,7 @@ public class TargetLabelingMathTests
                 endOffset: TimeSpan.FromMilliseconds(2000),
                 groundTruthEvents: new List<AbsoluteEvent>
                 {
-                    // Event completely engulfs the window (500ms to 2500ms)
+                    // the event covers the whole window (500ms to 2500ms)
                     new() { Class = classCat, StartOffset = TimeSpan.FromMilliseconds(500), EndOffset = TimeSpan.FromMilliseconds(2500) }
                 }
             )
@@ -123,7 +123,7 @@ public class TargetLabelingMathTests
         var result = TargetLabelingMath.CalculateSequenceTargets(batch, _classes, windowDurationMs: 1000, seqLen: 2);
 
         // assert
-        // Every sequence step in the window should have the Cat active, without throwing OutOfBounds exceptions.
+        // the event is active in every timestep of the window
         result.Should().BeEquivalentTo(new float[]
         {
             0f, 1f, 0f,  // step 0

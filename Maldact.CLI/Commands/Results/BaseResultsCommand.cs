@@ -9,9 +9,9 @@ using Spectre.Console.Cli;
 namespace Maldact.CLI.Commands.Results;
 
 /// <summary>
-/// Base command class that unifies server connectivity, exception safety, and unescaped payload printing for all inference commands.
+/// Base class for the <c>results</c> commands: connects to the server, sends one request, and prints the response.
 /// </summary>
-/// <typeparam name="TSettings">The specific Spectre command settings record.</typeparam>
+/// <typeparam name="TSettings">The command's arguments.</typeparam>
 public abstract class BaseResultsCommand<TSettings> : AsyncCommand<TSettings> where TSettings : GlobalCommandSettings
 {
     /// <inheritdoc />
@@ -63,8 +63,9 @@ public abstract class BaseResultsCommand<TSettings> : AsyncCommand<TSettings> wh
         }
     }
 
-    /// <summary>
-    /// Sends the concrete request to the server.
-    /// </summary>
+    /// <summary>Sends the command's request.</summary>
+    /// <param name="client">An authenticated client.</param>
+    /// <param name="settings">The command's arguments.</param>
+    /// <returns>The server's response.</returns>
     protected abstract Task<ServerResponse> SendServerRequestAsync(MaldactClient client, TSettings settings);
 }

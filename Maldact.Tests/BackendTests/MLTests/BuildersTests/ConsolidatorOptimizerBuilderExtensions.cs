@@ -9,9 +9,7 @@ using Maldact.Core.ML.Consolidation.Tuning;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the defensive guard clauses and bitwise flag parsing of the training optimizer builder.
-/// </summary>
+/// <summary>Tests <see cref="ConsolidatorOptimizerBuilderExtensions"/>.</summary>
 public class ConsolidatorOptimizerBuilderExtensionsTests
 {
     private readonly double _defaultFrameRate = 10.0;
@@ -114,8 +112,7 @@ public class ConsolidatorOptimizerBuilderExtensionsTests
     
     private static IConsolidatorOptimizer[] GetInnerOptimizers(IConsolidatorOptimizer composite)
     {
-        // Note: Assumes the internal field or property holding the optimizers in SequentialCompositeOptimizer 
-        // can be extracted. We look for any underlying array or enumerable of IConsolidatorOptimizer.
+        // SequentialCompositeOptimizer doesn't expose its optimizers, so find them through reflection
         var fields = composite.GetType().GetFields(BindingFlags.NonPublic | BindingFlags.Instance);
         
         foreach (var field in fields)

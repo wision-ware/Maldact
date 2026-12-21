@@ -8,9 +8,8 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Client.Networking;
 
-/// <summary>
-/// The primary facade for securely interacting with the Maldact server ecosystem, managing coordinated control and telemetry streams.
-/// </summary>
+/// <summary>Client for a Maldact server. Sends commands and streams data.</summary>
+/// <remarks>Any server certificate is accepted, so the server's identity is not verified.</remarks>
 public sealed class MaldactClient : IAsyncDisposable
 {
     private readonly ControlClient _controlClient;
@@ -24,13 +23,10 @@ public sealed class MaldactClient : IAsyncDisposable
         _authToken = token;
     }
 
-    /// <summary>
-    /// Establishes a control connection to the server and negotiates strict authentication.
-    /// </summary>
-    /// <param name="stateIndex">The connection routing and identity configuration.</param>
-    /// <param name="ct">The token to cancel the connection or authentication process.</param>
-    /// <returns>An authenticated and fully active client.</returns>
-    /// <exception cref="AuthenticationException">Thrown if the server rejects the authorization key.</exception>
+    /// <summary>Connects to a server and logs in.</summary>
+    /// <param name="stateIndex">The server's address and the access key.</param>
+    /// <param name="ct">Cancels the operation.</param>
+    /// <exception cref="AuthenticationException">The server rejected the access key.</exception>
     public static async Task<MaldactClient> ConnectAsync(ConnectionStateIndex stateIndex, CancellationToken ct = default)
     {
         var control = await ControlClient.ConnectAsync(stateIndex.Host, stateIndex.Port, ct);
@@ -50,19 +46,21 @@ public sealed class MaldactClient : IAsyncDisposable
         }
         catch
         {
-            // prevents silent resource exhaustion by aggressively tearing down the TCP socket if auth fails
             await control.DisposeAsync();
             throw;
         }
     }
 
     /// <summary>
-    /// Requests a telemetry stream allocation from the server and establishes the secondary high-throughput data pipeline.
+    /// Reserves a stream on the server and opens the data connection. Starting a stream discards the results of the
+    /// previous one with the same key.
     /// </summary>
-    /// <param name="t0">The initial temporal reference point for the stream.</param>
-    /// <param name="ct">The token to cancel the stream routing and handshake phase.</param>
-    /// <exception cref="InvalidOperationException">Thrown if a stream is already active or routing fails.</exception>
-    /// <exception cref="InvalidDataException">Thrown if the server yields an unparsable connection token.</exception>
+    /// <param name="t0">Time of the first frame.</param>
+    /// <param name="ct">Cancels the operation.</param>
+    /// <exception cref="InvalidOperationException">
+    /// This client already has a stream, or the server refused to start one.
+    /// </exception>
+    /// <exception cref="InvalidDataException">The server sent an invalid token.</exception>
     public async Task ConnectStreamChannelAsync(StreamTime t0, CancellationToken ct = default)
     {
         if (_streamer != null)
@@ -91,22 +89,21 @@ public sealed class MaldactClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Dispatches a strongly-typed command to the server over the persistent control channel.
-    /// </summary>
-    /// <param name="command">The specific protocol command to execute.</param>
-    /// <param name="ct">The cancellation token to abort the network operation.</param>
-    /// <returns>The parsed server response.</returns>
+    /// <summary>Sends a command and waits for the response.</summary>
+    /// <param name="command">The command to send.</param>
+    /// <param name="ct">Cancels the operation.</param>
+    /// <returns>The server's response, which can be an error.</returns>
     public async Task<ServerResponse> SendControlCommandAsync(ServerCommand command, CancellationToken ct = default)
     {
         return await _controlClient.SendCommandAsync(command, ct);
     }
 
-    /// <summary>
-    /// Pushes a high-throughput block of telemetry data to the server via the dedicated secondary stream.
-    /// </summary>
-    /// <param name="data">The floating-point inference payload.</param>
-    /// <param name="ct">The cancellation token to abort the transmission.</param>
+    /// <summary>Sends values to the open stream.</summary>
+    /// <param name="data">Feature values, one frame after another.</param>
+    /// <param name="ct">Cancels sending.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ConnectStreamChannelAsync"/> has not been called.
+    /// </exception>
     public Task SendDataAsync(float[] data, CancellationToken ct = default)
     {
         if (_streamer is null) 

@@ -4,9 +4,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests;
 
-/// <summary>
-/// Verifies the chronological sample offset calculations and origin bindings of the TimeStamper.
-/// </summary>
+/// <summary>Tests <see cref="TimeStamper"/>.</summary>
 public class TimeStamperTests
 {
     [Fact]

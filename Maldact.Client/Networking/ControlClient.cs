@@ -6,18 +6,17 @@ using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.Client.Networking;
 
-/// <summary>
-/// Provides a persistent, secure connection to the control server for command execution.
-/// </summary>
+/// <summary>A TLS connection to the server's control port.</summary>
+/// <remarks>
+/// Any server certificate is accepted, so the server's identity is not verified. Send only one command at a time.
+/// </remarks>
 internal sealed class ControlClient : IAsyncDisposable
 {
     private readonly TcpClient _client;
     private readonly SslStream _stream;
     private readonly StreamReader _reader;
     
-    /// <summary>
-    /// Gets the hostname of the actively connected server.
-    /// </summary>
+    /// <summary>Host name or IP address of the server.</summary>
     public string ConnectedHost { get; }
 
     private ControlClient(TcpClient client, SslStream stream, string host)
@@ -29,13 +28,10 @@ internal sealed class ControlClient : IAsyncDisposable
         _reader = new StreamReader(_stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
     }
 
-    /// <summary>
-    /// Establishes a new secure TLS session with the target control server.
-    /// </summary>
-    /// <param name="host">The remote server address.</param>
-    /// <param name="port">The remote server port.</param>
-    /// <param name="ct">The cancellation token to abort the connection attempt.</param>
-    /// <returns>An initialized and authenticated control client.</returns>
+    /// <summary>Connects to a server. The session still has to authenticate.</summary>
+    /// <param name="host">Host name or IP address of the server.</param>
+    /// <param name="port">The server's control port.</param>
+    /// <param name="ct">Cancels connecting.</param>
     public static async Task<ControlClient> ConnectAsync(string host, int port, CancellationToken ct = default)
     {
         var client = new TcpClient();
@@ -60,13 +56,10 @@ internal sealed class ControlClient : IAsyncDisposable
         }
     }
 
-    /// <summary>
-    /// Transmits a control command and intelligently reads the dynamically framed server response.
-    /// </summary>
-    /// <param name="command">The command payload to execute.</param>
-    /// <param name="ct">The cancellation token to abort the operation.</param>
-    /// <returns>The parsed server response.</returns>
-    /// <exception cref="EndOfStreamException">Thrown if the server severs the connection during execution.</exception>
+    /// <summary>Sends a command and waits for the response.</summary>
+    /// <param name="command">The command to send.</param>
+    /// <param name="ct">Cancels the operation.</param>
+    /// <exception cref="EndOfStreamException">The server closed the connection.</exception>
     public async Task<ServerResponse> SendCommandAsync(ServerCommand command, CancellationToken ct = default)
     {
         var bytes = command.GetBytes();
@@ -75,13 +68,11 @@ internal sealed class ControlClient : IAsyncDisposable
         var responseTextBuilder = new StringBuilder();
         var buffer = new char[4096];
         
-        // read the first block
         int charsRead = await _reader.ReadAsync(buffer, ct);
         if (charsRead == 0) throw new EndOfStreamException("The server unexpectedly closed the control stream.");
         
         responseTextBuilder.Append(buffer, 0, charsRead);
         
-        // dynamically evaluate if a payload stream was initiated
         if (responseTextBuilder.ToString().Contains("[PAYLOAD START]"))
         {
             while (!responseTextBuilder.ToString().Contains("[PAYLOAD END]"))
@@ -93,7 +84,6 @@ internal sealed class ControlClient : IAsyncDisposable
         }
         else
         {
-            // if it's a single-line response, ensure we read until the line break
             while (!responseTextBuilder.ToString().EndsWith("\n"))
             {
                 charsRead = await _reader.ReadAsync(buffer, ct);

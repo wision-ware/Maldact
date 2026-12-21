@@ -17,10 +17,7 @@ namespace Maldact.Tests.IntegrationTests;
 [Collection("Integration")]
 public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBase
 {
-    /// <summary>
-    /// Generates an ephemeral self-signed certificate bound to the loopback adapter.
-    /// </summary>
-    /// <returns>A valid X509 certificate for local TLS execution.</returns>
+    /// <summary>Creates a self-signed certificate.</summary>
     private static X509Certificate2 CreateTemporaryTestCertificate()
     {
         using var rsa = RSA.Create(2048);
@@ -29,10 +26,7 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
         return new X509Certificate2(cert.Export(X509ContentType.Pfx));
     }
     
-    /// <summary>
-    /// Custom stream wrapper that blocks indefinitely rather than returning EOF 0.
-    /// Intercepts cancellation to yield a graceful 0-byte EOF, bypassing generic exception handlers.
-    /// </summary>
+    /// <summary>A stream whose reads wait until they are cancelled and then report the end of the stream.</summary>
     private sealed class InfiniteMockStream : MemoryStream
     {
         public InfiniteMockStream(byte[] buffer) : base(buffer) { }
@@ -75,7 +69,7 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
         int streamingPort = ((IPEndPoint)streamingListener.LocalEndpoint).Port;
         Guid mockStreamToken = Guid.NewGuid();
 
-        // bypass client auth via direct config mutation
+        // save the connection directly instead of running connect
         GlobalConnectionStateIndexManager.SetNewState(new ConnectionStateIndex
         {
             Host = "127.0.0.1",
@@ -193,9 +187,6 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
     }
     
 
-    /// <summary>
-    /// Validates that explicit error packets from the remote host are properly intercepted, decoded, and printed by the client without throwing raw exceptions.
-    /// </summary>
     [Fact]
     public async Task ResultsQuery_WhenServerReturnsErrorPayload_ReturnsExitCodeOneAndPrintsMessage()
     {

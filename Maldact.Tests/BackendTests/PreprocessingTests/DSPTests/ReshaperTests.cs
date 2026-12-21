@@ -26,7 +26,7 @@ public class ReshaperTests
 
         sut.Process(chunk);
 
-        // Bypasses logic entirely, state remains Initial
+        // the chunk is not touched if the dimensions are equal
         chunk.State.Should().Be(ChunkState.Initial);
         chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 1f, 2f });
     }

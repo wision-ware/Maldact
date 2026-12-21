@@ -4,14 +4,9 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.ModulesTests;
 
-/// <summary>
-/// Verifies the structural initialization and tensor dimension wiring of the TimeSeriesGru model.
-/// </summary>
+/// <summary>Tests <see cref="TimeSeriesGru"/>.</summary>
 public class TimeSeriesGruTests
 {
-    /// <summary>
-    /// Ensures the module aggressively rejects invalid dimensions to prevent c++ math crashes.
-    /// </summary>
     [Theory]
     [InlineData(0, 32, 2)]
     [InlineData(10, -1, 2)]
@@ -32,10 +27,6 @@ public class TimeSeriesGruTests
         act.Should().Throw<ArgumentOutOfRangeException>();
     }
 
-    /// <summary>
-    /// Pushes a dummy tensor through the initialized computation graph to verify memory alignment, 
-    /// recurrent unrolling, and linear projections.
-    /// </summary>
     [Fact]
     public void Forward_ValidInput_ReturnsCorrectlyShapedTargetTensor()
     {
@@ -54,7 +45,7 @@ public class TimeSeriesGruTests
             numClasses: numClasses,
             dropout: 0.1);
 
-        // input tensor matching the Formatter: [Batch, Sequence, Features]
+        // same layout as GruLabeledBatchFormatter: [batch, timesteps, features]
         using var dummyInput = torch.randn(batchSize, sequenceLength, inputFeatures);
 
         // act
@@ -63,12 +54,12 @@ public class TimeSeriesGruTests
         // assert
         output.Should().NotBeNull();
         
-        // expected output shape: [Batch, Sequence, Classes]
+        // [batch, timesteps, classes]
         output.shape.Should().BeEquivalentTo(
             new long[] { batchSize, sequenceLength, numClasses }, 
             options => options.WithStrictOrdering());
         
-        // ensure output tensor is attached to the computation graph for backprop
+        // training needs gradients
         output.requires_grad.Should().BeTrue();
     }
 }

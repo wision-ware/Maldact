@@ -13,14 +13,9 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.ClientTests.NetworkingTests;
 
-/// <summary>
-/// Verifies the top-level client orchestration, authentication bounds, and stream duplication safeguards.
-/// </summary>
+/// <summary>Tests <see cref="MaldactClient"/>.</summary>
 public class MaldactClientTests
 {
-    /// <summary>
-    /// Proves that when authentication fails, the client aggressively disposes the TCP socket to prevent port exhaustion.
-    /// </summary>
     [Fact]
     public async Task ConnectAsync_AuthenticationRejected_ThrowsAndDisposesSocket()
     {
@@ -44,7 +39,7 @@ public class MaldactClientTests
             // 2. Reject it
             await stream.WriteAsync(Encoding.UTF8.GetBytes("ERROR: Unauthorized token\n"));
             
-            // 3. Wait for client to dispose, read should immediately return 0 (EOF)
+            // 3. The client disconnects, so the read returns 0
             return await stream.ReadAsync(buffer);
         });
 
@@ -59,9 +54,6 @@ public class MaldactClientTests
         finalRead.Should().Be(0, "the client must proactively close and dispose the socket upon auth failure.");
     }
 
-    /// <summary>
-    /// Verifies that telemetry pushing is strictly locked until the secondary TLS pipeline is successfully allocated.
-    /// </summary>
     [Fact]
     public async Task SendDataAsync_BeforeStreamChannelConnected_ThrowsInvalidOperationException()
     {
@@ -96,10 +88,6 @@ public class MaldactClientTests
           .Which.Message.Should().Contain("No active streaming channel");
     }
 
-    /// <summary>
-    /// Proves that the client strictly prevents developers from allocating duplicate telemetry streams 
-    /// over the same connection context, avoiding orphaned receiver sockets.
-    /// </summary>
     [Fact]
     public async Task ConnectStreamChannelAsync_DuplicateCall_ThrowsInvalidOperationException()
     {
@@ -135,7 +123,7 @@ public class MaldactClientTests
         {
             await using var stream = await streamServer.AcceptClientAsync();
             var buffer = new byte[1024];
-            // drain the 32-byte header handshake
+            // read the 32-byte stream header
             await stream.ReadAsync(buffer); 
             await Task.Delay(2000);
         });
@@ -155,9 +143,7 @@ public class MaldactClientTests
 
     // --- SETUP HELPERS ---
 
-    /// <summary>
-    /// A lightweight, disposable TLS server to mock dynamic server responses.
-    /// </summary>
+    /// <summary>A TLS server on the loopback interface with scripted responses.</summary>
     private class EphemeralTlsServer : IAsyncDisposable
     {
         private readonly TcpListener _listener;
