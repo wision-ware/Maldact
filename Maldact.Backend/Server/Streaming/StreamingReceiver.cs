@@ -9,10 +9,7 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Backend.Server.Streaming;
 
-/// <summary>
-/// Securely consumes a raw byte stream, decodes the payload directly into zero-allocation memory pools, 
-/// and reliably routes the structured chunks through the machine learning inference pipeline.
-/// </summary>
+/// <summary>Reads frames from a data connection, runs inference on them, and saves the results.</summary>
 internal class StreamingReceiver
 {
     private const int ChunkSize = 64;
@@ -24,18 +21,13 @@ internal class StreamingReceiver
     
     private int _isRunning;
 
-    /// <summary>
-    /// Gets a value indicating whether the receiver is currently processing a stream.
-    /// </summary>
+    /// <summary>Whether the receiver is processing a stream.</summary>
     public bool Running => _isRunning == 1;
 
-    /// <summary>
-    /// Initializes a new instance of the StreamingReceiver.
-    /// </summary>
-    /// <param name="stream">The underlying network or file stream to read from.</param>
-    /// <param name="engine">The inference engine used to classify decoded data chunks.</param>
-    /// <param name="resultRepository">The storage boundary for persisting confirmed predictions.</param>
-    /// <exception cref="ArgumentNullException">Thrown if any required dependency is null.</exception>
+    /// <summary>Creates a receiver.</summary>
+    /// <param name="stream">The stream of little-endian 32-bit floats to read from.</param>
+    /// <param name="engine">Runs inference on the frames.</param>
+    /// <param name="resultRepository">Receives the results.</param>
     public StreamingReceiver(
         Stream stream,
         IInferenceEngine engine,
@@ -47,11 +39,13 @@ internal class StreamingReceiver
         _inputDimension = engine.InputDimension;
     }
 
-    /// <summary>
-    /// Starts the continuous stream reading and inference loop safely managing memory pooling and stream termination.
-    /// </summary>
-    /// <param name="ct">The token to monitor for cancellation requests.</param>
-    /// <exception cref="InvalidOperationException">Thrown if the receiver is already running.</exception>
+    /// <summary>Processes the stream in chunks of 64 frames until it ends or is cancelled.</summary>
+    /// <param name="ct">Stops processing. Cancellation does not throw.</param>
+    /// <exception cref="InvalidOperationException">The receiver is already running.</exception>
+    /// <remarks>
+    /// While one chunk is in inference, the next one is read. The last chunk can be shorter, and an incomplete
+    /// frame at the end is ignored.
+    /// </remarks>
     public async Task RunAsync(CancellationToken ct)
     {
         if (Interlocked.CompareExchange(ref _isRunning, 1, 0) != 0)
@@ -75,7 +69,7 @@ internal class StreamingReceiver
                 int spaceAvailable = accumulationBuffer.Length - bufferedBytes;
                 int read = await _stream.ReadAsync(accumulationBuffer.AsMemory(bufferedBytes, spaceAvailable), ct);
                 
-                if (read == 0) break; // Clean EOF
+                if (read == 0) break; // end of stream
                 
                 bufferedBytes += read;
 
@@ -89,7 +83,7 @@ internal class StreamingReceiver
                     {
                         previousResults = await previousInferenceTask; // await previous
                     }
-                    previousInferenceTask = ProcessAndDisposeChunkAsync(chunk, ct);  // immediately launch new
+                    previousInferenceTask = ProcessAndDisposeChunkAsync(chunk, ct);
                     
                     if (previousResults != null && previousResults.Length > 0)
                     {
@@ -114,14 +108,13 @@ internal class StreamingReceiver
                 }
             }
 
-            // flush any remaining partial chunk (the tail)
+            // process the last, shorter chunk
             if (bufferedBytes >= bytesPerFrame)
             {
                 int remainingFrames = bufferedBytes / bytesPerFrame;
                 var finalChunk = PipelineChunk.Rent(remainingFrames, _inputDimension);
                 finalChunk.DecodeRawNetworkBytes(accumulationBuffer, 0, remainingFrames * bytesPerFrame);
 
-                // await directly since there are no more network reads
                 var finalResults = await ProcessAndDisposeChunkAsync(finalChunk, ct);
                 if (finalResults != null && finalResults.Length > 0)
                 {
@@ -131,7 +124,6 @@ internal class StreamingReceiver
         }
         catch (OperationCanceledException)
         {
-            // cleanly ignore expected task cancellations
         }
         finally
         {
@@ -139,11 +131,7 @@ internal class StreamingReceiver
         }
     }
 
-    /// <summary>
-    /// Evaluates the chunk and guarantees disposal.
-    /// Utilizes a synchronous fast-path to eliminate async state machine allocations 
-    /// under high-throughput conditions where the inference engine completes synchronously.
-    /// </summary>
+    /// <summary>Runs inference on a chunk and disposes it afterwards.</summary>
     private Task<ResultEntry[]> ProcessAndDisposeChunkAsync(PipelineChunk chunk, CancellationToken ct)
     {
         var task = _engine.ClassifyAsync(chunk, ct);
@@ -157,7 +145,6 @@ internal class StreamingReceiver
         return AwaitAndDisposeAsync(task, chunk);
     }
     
-    // fallback state machine for true asynchronous delays
     private async Task<ResultEntry[]> AwaitAndDisposeAsync(Task<ResultEntry[]> pendingTask, PipelineChunk chunk)
     {
         try

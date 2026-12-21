@@ -3,10 +3,7 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Backend.ML.Training.Data;
 
-/// <summary>
-/// Orchestrates the retrieval of raw data windows and pipes them through a specified tensor formatter.
-/// Leverages concurrent I/O to maximize throughput.
-/// </summary>
+/// <summary>Loads windows from a dataset and formats them into batches.</summary>
 public class StreamingDataLoader : IFormattedLabeledTrainingDataLoader
 {
     private readonly IRawLabeledTrainingDataLoader _dataLoader;
@@ -17,16 +14,20 @@ public class StreamingDataLoader : IFormattedLabeledTrainingDataLoader
     private readonly TimeSpan _stride;
     private readonly int? _seed;
 
-    /// <summary>
-    /// Initializes a new instance of the StreamingDataLoader.
-    /// </summary>
-    /// <param name="dataLoader">The underlying raw data engine.</param>
-    /// <param name="formatter">The mathematical tensor formatter (e.g., GRU, CNN, Tree).</param>
-    /// <param name="batchSize">The number of windows per yielded batch.</param>
-    /// <param name="batchesPerEpoch">The number of batches to yield before concluding a training epoch.</param>
-    /// <param name="stride">The temporal advancement between sequential validation windows.</param>
-    /// <param name="windowDuration">The fixed duration of every loaded window.</param>
-    /// <param name="seed">Optional fixed seed to determinize the batch loading.</param>
+    /// <summary>Creates a loader.</summary>
+    /// <param name="dataLoader">The dataset to read from.</param>
+    /// <param name="formatter">Formats the windows for the model.</param>
+    /// <param name="batchSize">Number of windows per batch.</param>
+    /// <param name="batchesPerEpoch">Number of training batches per epoch.</param>
+    /// <param name="stride">Time between the starts of consecutive validation windows.</param>
+    /// <param name="windowDuration">Duration of every window.</param>
+    /// <param name="seed">
+    /// If set, training windows are read one by one instead of in parallel, so that a seeded dataset yields the
+    /// same batches on every run. The value itself is not used.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The batch size, number of batches, or window duration is not positive.
+    /// </exception>
     public StreamingDataLoader(
         IRawLabeledTrainingDataLoader dataLoader, 
         ILabeledBatchFormatter formatter, 
@@ -54,18 +55,17 @@ public class StreamingDataLoader : IFormattedLabeledTrainingDataLoader
     /// <inheritdoc />
     public IEnumerable<FormattedLabeledBatch> GenerateBatches()
     {
-        // pre-allocate array to eliminate list resize overhead
         var batchWindows = new RawTrainingWindow[_batchSize];
 
         for (int i = 0; i < _batchesPerEpoch; i++)
         {
             
-            if (_seed is null)  // efficient parallel batch loading with no fixed seed
+            if (_seed is null)
                 Parallel.For(0, _batchSize, b =>
                 {
                     batchWindows[b] = _dataLoader.GetRandomTrainingWindow(_windowDuration);
                 });
-            else  // run sequentially for a fixed seed since CPU scheduling is unpredictable
+            else  // the order in which threads draw random windows is not reproducible
                 for (var b = 0; b < _batchSize; b++)
                 {
                     batchWindows[b] = _dataLoader.GetRandomTrainingWindow(_windowDuration);
@@ -80,7 +80,6 @@ public class StreamingDataLoader : IFormattedLabeledTrainingDataLoader
     {
         var currentBatch = new List<RawTrainingWindow>(_batchSize);
 
-        // sequential validation reads must remain ordered
         foreach (var window in _dataLoader.GetSequentialWindows(_windowDuration, _stride))
         {
             currentBatch.Add(window);
@@ -91,7 +90,6 @@ public class StreamingDataLoader : IFormattedLabeledTrainingDataLoader
             currentBatch.Clear();
         }
         
-        // flush the final partial batch
         if (currentBatch.Count > 0)
         {
             yield return _formatter.Format(currentBatch);

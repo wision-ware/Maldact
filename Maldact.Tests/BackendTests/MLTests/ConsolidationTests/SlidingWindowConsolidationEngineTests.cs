@@ -5,9 +5,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests;
 
-/// <summary>
-/// Verifies the delayed-reader mechanics, flat ring buffer bounds, and memory reuse of the generic consolidation engine.
-/// </summary>
+/// <summary>Tests <see cref="SlidingWindowConsolidationEngine{TScorer}"/>.</summary>
 public class SlidingWindowConsolidationEngineTests
 {
     private readonly ClassificationClass[] _dummyClasses = 

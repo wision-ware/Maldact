@@ -7,7 +7,6 @@ namespace Maldact.Tests.BackendTests.MLTests.TrainingTests.DataTests;
 
 public class DatasetManifestTests
 {
-    // Lightweight wrapper to safely create and destroy physical test directories
     private class TempDirectory : IDisposable
     {
         public string DirectoryPath { get; }
@@ -194,12 +193,12 @@ public class DatasetManifestTests
             // arrange
             var manifest = CreateValidManifest();
             
-            // Break the contract: A pipeline must contain at least 1 step based on your [MinLength(1)] attribute
+            // the pipeline must contain at least one step
             var badPreprocessing = new PreprocessingContract
             {
                 InputDimension = 10,
                 InputSampleRate = 100,
-                FinalReshaping = null,  // null final preprocessing!
+                FinalReshaping = null,
                 Pipeline = new List<PreprocessingStep>()
             };
 
@@ -213,7 +212,6 @@ public class DatasetManifestTests
                 .WithMessage("*preprocessing contract is invalid*");
         }
 
-        // Helper to quickly spin up a structurally valid root manifest
         private static DatasetManifest CreateValidManifest()
         {
             return new DatasetManifest

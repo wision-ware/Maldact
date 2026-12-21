@@ -11,15 +11,11 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the artifact parsing, algorithm routing, and defensive payload validation 
-/// of the deployment factory.
-/// </summary>
+/// <summary>Tests <see cref="InferenceEngineFactory"/>.</summary>
 public class InferenceEngineFactoryTests
 {
     /// <summary>
-    /// Ensures defensive initialization rejects null artifacts and missing essential contracts.
-    /// (Simulates edge cases where JSON deserializers bypass the 'required' keyword constraints).
+    /// Covers artifacts with <see langword="null"/> in required properties, which deserialization can produce.
     /// </summary>
     [Fact]
     public void Constructor_NullOrInvalidArtifact_ThrowsArgumentExceptions()
@@ -28,10 +24,10 @@ public class InferenceEngineFactoryTests
         FluentActions.Invoking(() => new InferenceEngineFactory(null!))
             .Should().Throw<ArgumentNullException>();
 
-        // We explicitly instantiate the artifact here to avoid the helper's null-coalescing (??) logic
+        // not created with CreateBaseArtifact, because it replaces null with a default
         FluentActions.Invoking(() => new InferenceEngineFactory(new DeploymentArtifact
         {
-            Specification = null!, // Explicitly null
+            Specification = null!,
             Contract = CreateValidContract(),
             Parameters = new TorchModelParameters(Array.Empty<byte>()),
             ConsolidatorConfiguration = new DummyConfiguration {ClassNames = [], FrameRateHz = 10}
@@ -40,23 +36,19 @@ public class InferenceEngineFactoryTests
         FluentActions.Invoking(() => new InferenceEngineFactory(new DeploymentArtifact
         {
             Specification = CreateValidSpec(ModelSpecification.AlgorithmType.Gru),
-            Contract = null!, // Explicitly null
+            Contract = null!,
             Parameters = new TorchModelParameters(Array.Empty<byte>()),
             ConsolidatorConfiguration = new DummyConfiguration {ClassNames = [], FrameRateHz = 10}
         })).Should().Throw<ArgumentException>().WithMessage("*Data Contract*");
     }
 
-    /// <summary>
-    /// Verifies that a TreeEnsemble configuration containing the wrong parameter DTO safely aborts 
-    /// instead of crashing with a blind InvalidCastException.
-    /// </summary>
     [Fact]
     public void Constructor_TreeEnsembleWithMismatchedParameters_ThrowsInvalidOperationException()
     {
         // arrange
         var artifact = CreateBaseArtifact(
             spec: CreateValidSpec(ModelSpecification.AlgorithmType.TreeEnsemble),
-            parameters: new TorchModelParameters(Array.Empty<byte>()) // Mismatch! Expects TreeModelParameters
+            parameters: new TorchModelParameters(Array.Empty<byte>()) // a tree model needs TreeModelParameters
         );
 
         // act & assert
@@ -65,16 +57,13 @@ public class InferenceEngineFactoryTests
             .WithMessage("*do not match the TreeEnsemble*");
     }
 
-    /// <summary>
-    /// Verifies that an empty model payload is caught before causing opaque ML.NET binary exceptions.
-    /// </summary>
     [Fact]
     public void Constructor_TreeEnsembleWithEmptyBytes_ThrowsInvalidOperationException()
     {
         // arrange
         var artifact = CreateBaseArtifact(
             spec: CreateValidSpec(ModelSpecification.AlgorithmType.TreeEnsemble),
-            parameters: new TreeModelParameters(Array.Empty<byte>()) // Empty payload trap
+            parameters: new TreeModelParameters(Array.Empty<byte>())
         );
 
         // act & assert
@@ -83,9 +72,6 @@ public class InferenceEngineFactoryTests
             .WithMessage("*byte payload is empty*");
     }
 
-    /// <summary>
-    /// Ensures that if the Torch routing branch receives the wrong parameter DTO, it aborts cleanly.
-    /// </summary>
     [Fact]
     public void Create_TorchAlgorithmWithMismatchedParameters_ThrowsInvalidOperationException()
     {
@@ -103,9 +89,6 @@ public class InferenceEngineFactoryTests
             .WithMessage("*do not match Torch algorithm types*");
     }
 
-    /// <summary>
-    /// Ensures unknown or newly added algorithms trigger a clear NotSupportedException.
-    /// </summary>
     [Fact]
     public void Create_UnsupportedAlgorithm_ThrowsNotSupportedException()
     {
@@ -144,10 +127,7 @@ public class InferenceEngineFactoryTests
         InputSampleRate = 100.0
     };
 
-    /// <summary>
-    /// Constructs a valid baseline DeploymentArtifact. Passing null to optional parameters allows 
-    /// tests to inject malformed state to test factory guard clauses.
-    /// </summary>
+    /// <summary>Creates a minimal artifact. Arguments left out get a valid default.</summary>
     private static DeploymentArtifact CreateBaseArtifact(
         ModelSpecification? spec = null, 
         PreprocessingContract? contract = null, 
@@ -166,7 +146,7 @@ public class InferenceEngineFactoryTests
         };
     }
 
-    // Minimal stub to satisfy the required ConsolidatorConfiguration constraint
+    // required, but not used by the factory
     private record class DummyConfiguration : ConsolidatorConfiguration
     {
         public IResultConsolidator BuildConsolidator(StreamTime sessionStartTime) 

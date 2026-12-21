@@ -2,18 +2,20 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Common.Configuration.Extensions;
 
-/// <summary>
-/// Provides extension methods for calculating telemetry frame rates based on model architecture.
-/// </summary>
+/// <summary>Computes how many prediction frames per second a model emits.</summary>
 public static class ModelSpecificationFrameRateGetterExtensions
 {
-    /// <summary>
-    /// Calculates the effective frame rate based on the sample rate and model architecture constraints.
-    /// </summary>
-    /// <param name="modelSpecification">The target model specification.</param>
-    /// <param name="sampleRate">The incoming signal sample rate.</param>
-    /// <returns>The calculated output frame rate.</returns>
-    /// <exception cref="InvalidOperationException">Thrown if metadata is missing or invalid.</exception>
+    /// <summary>Gets the rate of the model's prediction frames.</summary>
+    /// <param name="modelSpecification">The model to inspect.</param>
+    /// <param name="sampleRate">Sample rate of the preprocessed input, in Hz.</param>
+    /// <returns>
+    /// <paramref name="sampleRate"/> for GRU and CNN models, which predict every timestep;
+    /// <paramref name="sampleRate"/> divided by the window stride for tree ensembles, which predict once per
+    /// window.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The algorithm is missing, or a tree ensemble has no positive window stride.
+    /// </exception>
     public static double GetFrameRate(this ModelSpecification modelSpecification, double sampleRate)
     {
         ArgumentNullException.ThrowIfNull(modelSpecification);

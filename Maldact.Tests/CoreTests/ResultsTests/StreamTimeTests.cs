@@ -4,9 +4,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.CoreTests.ResultsTests;
 
-/// <summary>
-/// Verifies string parsing, cross-type safety boundaries, and operator overloads for the StreamTime struct.
-/// </summary>
+/// <summary>Tests <see cref="StreamTime"/>.</summary>
 public class StreamTimeTests
 {
 

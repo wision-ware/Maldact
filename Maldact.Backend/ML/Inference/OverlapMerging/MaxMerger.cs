@@ -1,12 +1,10 @@
 namespace Maldact.Backend.ML.Inference.OverlapMerging;
 
-/// <summary>
-/// An overlap resolution strategy that takes the highest confidence value among conflicting probabilities.
-/// </summary>
+/// <summary>Keeps the higher of the earlier and the newer prediction.</summary>
 public readonly struct MaxMerger : IOverlapMerger
 {
     /// <inheritdoc />
-    /// <exception cref="ArgumentException">Thrown if span lengths do not match.</exception>
+    /// <exception cref="ArgumentException">The spans differ in length.</exception>
     public void Merge(Span<float> head, ReadOnlySpan<float> tail)
     {
         if (head.Length != tail.Length)

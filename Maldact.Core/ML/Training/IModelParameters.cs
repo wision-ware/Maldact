@@ -1,13 +1,8 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// Defines the contract for returning serialized model weights from a training loop.
-/// </summary>
+/// <summary>The learned parameters of a trained model.</summary>
 public interface IModelParameters
 {
-    /// <summary>
-    /// Retrieves the raw byte sequence of the trained model parameters.
-    /// </summary>
-    /// <returns>A read-only memory buffer containing the serialized state.</returns>
+    /// <summary>Gets the parameters in the serialized form stored in the deployment artifact.</summary>
     public ReadOnlyMemory<byte> ToBytes();
 }

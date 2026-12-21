@@ -125,13 +125,12 @@ public class GruLabeledBatchFormatterTests
         var result = sut.Format(batch);
 
         // assert
-        // Feature Shape Validation
+        // [batch, timesteps, features]
         result.FeatureShape.Should().BeEquivalentTo(new long[] { 2, 2, 3 });
         
-        // Target Shape Validation [BatchSize (2), SeqLen (2), NumClasses (2)]
+        // [batch, timesteps, classes]
         result.TargetShape.Should().BeEquivalentTo(new long[] { 2, 2, 2 });
 
-        // Memory flattening exact match
         result.FlattenedFeatures.Should().BeEquivalentTo(new float[]
         {
             1f, 2f, 3f,     // w1 s0
@@ -140,11 +139,10 @@ public class GruLabeledBatchFormatterTests
             10f, 11f, 12f   // w2 s1
         }, options => options.WithStrictOrdering());
         
-        // Since no ground truth events were passed, targets should be perfectly zeroed
+        // there are no events, so all targets are 0
         result.FlattenedTargets.Should().OnlyContain(t => t == 0f);
     }
 
-    // Helper to spin up dummy windows with predictable array sizes
     private static RawTrainingWindow CreateMockWindow(int seqLen, int featureDim)
     {
         var features = new float[seqLen][];

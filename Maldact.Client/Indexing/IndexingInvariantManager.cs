@@ -1,16 +1,13 @@
 namespace Maldact.Client.Indexing;
 
-/// <summary>
-/// Resolves OS-specific directory invariants for local configuration storage, supporting safe test isolation.
-/// </summary>
+/// <summary>Locates the directory for Maldact's per-user files.</summary>
 public static class IndexingInvariantManager
 {
     private static string? _overrideDirectory = null;
 
     /// <summary>
-    /// Retrieves the standard configuration directory path for the current operating system, or a test override if specified.
+    /// Gets the directory: <c>%APPDATA%\Maldact</c> on Windows, <c>~/.maldact</c> elsewhere. It may not exist yet.
     /// </summary>
-    /// <returns>The absolute path to the configuration directory.</returns>
     public static string GetConfigDirectory()
     {
         if (!string.IsNullOrEmpty(_overrideDirectory))
@@ -26,6 +23,8 @@ public static class IndexingInvariantManager
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".maldact");
     }
     
+    /// <summary>Redirects the directory, so that tests don't touch the user's files.</summary>
+    /// <param name="path">The directory to use, or <see langword="null"/> to restore the default.</param>
     internal static void OverrideSandboxPath(string? path)
     {
         _overrideDirectory = path; 

@@ -7,9 +7,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests;
 
-/// <summary>
-/// Verifies the exponential decay math, delay buffer alignment, and configuration routing of the EMA consolidator.
-/// </summary>
+/// <summary>Tests <see cref="ExponentialHysteresisResultConsolidator"/>.</summary>
 public class ExponentialHysteresisResultConsolidatorTests
 {
     private readonly ClassificationClass[] _dummyClasses = 

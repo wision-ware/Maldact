@@ -62,7 +62,7 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
             await App.RunAsync(new[] { "server", "start", "5700", "5701", "mock.zip" }, serverCts.Token);
         });
 
-        // allow the TCP listeners to fully bind before attacking
+        // wait until the server is listening
         bool isServerUp = false;
         for (int i = 0; i < 30; i++)
         {
@@ -109,11 +109,10 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
             // todo
             // ControlClient.ValidatorOverride = (sender, cert, chain, errors) => true;
 
-            // Ping the server directly through the native network layer
             await using var maldactClient = await MaldactClient.ConnectAsync(connectionState);
             var response = await maldactClient.SendControlCommandAsync(new StatusServerCommand());
 
-            // Assert the server survived the attack and successfully generated a telemetry payload
+            // The server must still respond
             response.Should().NotBeNull();
             response.Payload.Should().Contain("activeStreamingSessions", "the server must return a valid JSON telemetry payload after surviving an attack");
         }
@@ -146,7 +145,7 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
         byte[] bytes = Encoding.UTF8.GetBytes(payload + Environment.NewLine);
         await sslStream.WriteAsync(bytes);
         
-        // forcefully abort the socket immediately after writing, simulating a network crash
+        // drop the connection without closing it properly, as in a crash
         client.Client.Close(0); 
     }
     
@@ -201,25 +200,22 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
                 rawClient.Close(); 
             }
 
-            // Attack 2: Connect, send a massive barrage of unformatted garbage bytes, and drop
+            // Attack 2: Connect, send random bytes, and drop the connection
             using (var rawClient = new TcpClient())
             {
                 await rawClient.ConnectAsync("127.0.0.1", 5601);
                 using var rawStream = rawClient.GetStream();
                 
-                // If the streaming port expects TLS, this will crash the handshake.
-                // If it expects a specific framing header, this will crash the protocol parser.
-                // Either way, the server must swallow it!
+                // The TLS handshake fails, which the server must survive
                 byte[] garbage = Encoding.UTF8.GetBytes("UNDEFINED_SLOT_ID: I AM A HACKER DROPPING MALFORMED DATA IN YOUR STREAM!!!");
                 await rawStream.WriteAsync(garbage.AsMemory());
                 
-                rawClient.Client.Close(0); // Forceful abort
+                rawClient.Client.Close(0);
             }
 
-            // Give the streaming manager 100ms to clean up the dead sockets
             await Task.Delay(100);
 
-            // Verify Survival: The control channel should still be perfectly responsive
+            // The control port must still respond
             var connectionState = new ConnectionStateIndex
             {
                 Host = "127.0.0.1",
@@ -238,7 +234,7 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
         }
         finally
         {
-            // Feed the ghost keystrokes for a clean UI teardown
+            // Press the keys that stop the server
             this.Error.Input.PushKey(ConsoleKey.Y);
             this.Error.Input.PushKey(ConsoleKey.Enter);
 

@@ -3,14 +3,10 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
-/// <summary>
-/// Baseline settings container defining arguments for uniform parameter mutations within the configuration indexer.
-/// </summary>
+/// <summary>Shared arguments of the <c>config set</c> commands.</summary>
 public class SetSettings : GlobalCommandSettings
 {
-    /// <summary>
-    /// Gets or initializes the target configuration path. Passing the literal string "null" purges this slot from the index.
-    /// </summary>
+    /// <summary>Path of the configuration file, or the word <see langword="null"/> to remove the entry.</summary>
     [CommandArgument(0, "[configFilePath]")]
     public string ConfigFilePath { get; init; } = string.Empty;
 }

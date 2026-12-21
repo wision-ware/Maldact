@@ -7,17 +7,12 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the defensive guard clauses and polymorphic routing of the consolidator builder.
-/// </summary>
+/// <summary>Tests <see cref="ConsolidatorBuilderExtensions"/>.</summary>
 public class ConsolidatorBuilderExtensionsTests
 {
     private readonly StreamTime _defaultSessionTime = new(TimeSpan.Zero);
     private readonly string[] _validClassNames = { "TargetA", "TargetB" };
 
-    /// <summary>
-    /// Ensures the builder violently rejects a completely null configuration object.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_NullConfiguration_ThrowsArgumentNullException()
     {
@@ -29,10 +24,6 @@ public class ConsolidatorBuilderExtensionsTests
             .Should().Throw<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Verifies that configurations missing target classification mappings are caught early,
-    /// preventing downstream array access violations.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_NullOrEmptyClassNames_ThrowsArgumentException()
     {
@@ -62,9 +53,6 @@ public class ConsolidatorBuilderExtensionsTests
             .WithMessage("*must define at least one target*");
     }
 
-    /// <summary>
-    /// Ensures BasicConfiguration strictly maps to the ThresholdAttentionResultConsolidator.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_BasicConfiguration_ReturnsThresholdAttentionConsolidator()
     {
@@ -85,9 +73,6 @@ public class ConsolidatorBuilderExtensionsTests
             "the BasicConfiguration DTO directly correlates to the Threshold Attention strategy.");
     }
 
-    /// <summary>
-    /// Ensures SlidingWindowConfiguration strictly maps to the SlidingWindowHysteresisResultConsolidator.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_SlidingWindowConfiguration_ReturnsSlidingWindowConsolidator()
     {
@@ -108,9 +93,6 @@ public class ConsolidatorBuilderExtensionsTests
         result.Should().BeOfType<SlidingWindowHysteresisResultConsolidator>();
     }
 
-    /// <summary>
-    /// Ensures ExponentialConfiguration strictly maps to the ExponentialHysteresisResultConsolidator.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_ExponentialConfiguration_ReturnsExponentialHysteresisConsolidator()
     {
@@ -131,10 +113,6 @@ public class ConsolidatorBuilderExtensionsTests
         result.Should().BeOfType<ExponentialHysteresisResultConsolidator>();
     }
 
-    /// <summary>
-    /// Verifies that unmapped or future configuration types fail cleanly with a NotSupportedException
-    /// rather than throwing blind casting errors or returning null.
-    /// </summary>
     [Fact]
     public void BuildConsolidator_UnknownConfiguration_ThrowsNotSupportedException()
     {
@@ -149,8 +127,6 @@ public class ConsolidatorBuilderExtensionsTests
 
     // --- TEST STUBS ---
 
-    /// <summary>
-    /// A localized stub used strictly to trigger the default switch arm in the builder.
-    /// </summary>
+    /// <summary>A configuration type that the builder does not know.</summary>
     private record DummyConfiguration : ConsolidatorConfiguration;
 }

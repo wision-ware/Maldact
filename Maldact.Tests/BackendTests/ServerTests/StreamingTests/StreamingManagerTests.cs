@@ -11,9 +11,6 @@ namespace Maldact.Tests.BackendTests.ServerTests.StreamingTests;
 
 public class StreamingManagerTests
 {
-    /// <summary>
-    /// Ensures defensive instantiation rejects missing network dependencies.
-    /// </summary>
     [Fact]
     public void StreamingManager_NullDependencies_ThrowsArgumentNullException()
     {
@@ -28,9 +25,6 @@ public class StreamingManagerTests
         FluentActions.Invoking(() => new StreamingManager(listener, factory, null!)).Should().Throw<ArgumentNullException>();
     }
 
-    /// <summary>
-    /// Verifies that reserved slots are properly indexed and return a valid routing token.
-    /// </summary>
     [Fact]
     public void RegisterPendingStream_ValidSlot_ReturnsGuidToken()
     {
@@ -48,9 +42,6 @@ public class StreamingManagerTests
         Guid.TryParse(token, out _).Should().BeTrue("the routing token must be a serialized GUID to match the header protocol.");
     }
 
-    /// <summary>
-    /// Proves that the underlying TCP accept loop cleanly aborts when the server issues a global shutdown token.
-    /// </summary>
     [Fact]
     public async Task StartAsync_CancellationRequested_GracefullyTerminatesLoop()
     {
@@ -64,7 +55,6 @@ public class StreamingManagerTests
         // act
         var serverTask = manager.StartAsync(cts.Token);
         
-        // signal immediate teardown
         await cts.CancelAsync();
         await serverTask;
 
@@ -74,9 +64,7 @@ public class StreamingManagerTests
 
     // --- SETUP HELPERS & STUBS ---
 
-    /// <summary>
-    /// Generates a fast, ephemeral certificate strictly to satisfy the SslServerAuthenticationOptions.
-    /// </summary>
+    /// <summary>Creates a self-signed certificate.</summary>
     private static X509Certificate2 GenerateTransientCert()
     {
         using var rsa = RSA.Create(2048);
@@ -85,17 +73,12 @@ public class StreamingManagerTests
         return new X509Certificate2(transient.Export(X509ContentType.Pfx));
     }
 
-    /// <summary>
-    /// Localized factory stub bypassing ML instantiations.
-    /// </summary>
+    /// <summary>A factory that is never called.</summary>
     private class StubInferenceFactory : IInferenceEngineFactory
     {
         public IInferenceEngine Create(StreamTime sessionStartTime) => throw new NotImplementedException();
     }
 
-    /// <summary>
-    /// Localized repository stub to satisfy slot dependencies.
-    /// </summary>
     private class StubResultRepository : IResultRepository
     {
         public Task SaveAsync(ResultEntry[] results) => Task.CompletedTask;

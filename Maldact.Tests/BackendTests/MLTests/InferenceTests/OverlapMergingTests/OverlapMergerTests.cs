@@ -3,14 +3,9 @@ using Maldact.Backend.ML.Inference.OverlapMerging;
 
 namespace Maldact.Tests.BackendTests.MLTests.InferenceTests.OverlapMergingTests;
 
-/// <summary>
-/// Verifies the mathematical accuracy and defensive parity checks of the zero-allocation overlap mergers.
-/// </summary>
+/// <summary>Tests the overlap mergers.</summary>
 public class OverlapMergerTests
 {
-    /// <summary>
-    /// Ensures the AverageMerger strictly calculates the mean of both spans in-place.
-    /// </summary>
     [Fact]
     public void AverageMerger_EqualSpans_CalculatesMeanInPlace()
     {
@@ -26,9 +21,6 @@ public class OverlapMergerTests
         head.ToArray().Should().BeEquivalentTo(new[] { 0.3f, 0.5f, 0.5f }, "the average of the head and tail must be calculated per-class.");
     }
 
-    /// <summary>
-    /// Ensures the MaxMerger strictly retains the highest confidence value.
-    /// </summary>
     [Fact]
     public void MaxMerger_EqualSpans_RetainsMaximumValueInPlace()
     {
@@ -44,9 +36,6 @@ public class OverlapMergerTests
         head.ToArray().Should().BeEquivalentTo(new[] { 0.4f, 0.8f, 0.9f }, "the maximum of the head and tail must be retained per-class.");
     }
 
-    /// <summary>
-    /// Verifies defensive guard clauses prevent memory access violations on span length mismatches.
-    /// </summary>
     [Fact]
     public void Mergers_MismatchedSpans_ThrowArgumentExceptions()
     {

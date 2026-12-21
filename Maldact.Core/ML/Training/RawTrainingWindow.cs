@@ -1,38 +1,29 @@
 namespace Maldact.Core.ML.Training;
 
-/// <summary>
-/// Represents a discrete slice of time containing synchronized feature data and its corresponding ground truth events.
-/// </summary>
+/// <summary>A window of a recording and the labeled events that overlap it.</summary>
 public record RawTrainingWindow
 {
-    /// <summary>
-    /// The 2D array of processed features representing [timeSteps][features].
-    /// </summary>
+    /// <summary>The data, indexed as [timestep][feature].</summary>
     public float[][] Features { get; init; }
     
     /// <summary>
-    /// An immutable collection of all events that intersect with this window's timeframe.
+    /// The events that overlap the window. Their offsets are relative to the recording, not the window.
     /// </summary>
     public IReadOnlyList<AbsoluteEvent> GroundTruthEvents { get; init; }
     
-    /// <summary>
-    /// The starting timestamp of this window relative to the original raw recording.
-    /// </summary>
+    /// <summary>Start of the window, relative to the start of the recording.</summary>
     public TimeSpan StartOffset { get; init; }
     
-    /// <summary>
-    /// The ending timestamp of this window relative to the original raw recording.
-    /// </summary>
+    /// <summary>End of the window, relative to the start of the recording.</summary>
     public TimeSpan EndOffset { get; init; }
 
-    /// <summary>
-    /// The total duration of this specific training window.
-    /// </summary>
+    /// <summary>Length of the window.</summary>
     public TimeSpan Duration => EndOffset - StartOffset;
 
-    /// <summary>
-    /// Initializes a new instance of the RawTrainingWindow, ensuring structural time integrity.
-    /// </summary>
+    /// <summary>Creates a window.</summary>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="endOffset"/> is before <paramref name="startOffset"/>.
+    /// </exception>
     public RawTrainingWindow(
         float[][] features, 
         IReadOnlyList<AbsoluteEvent> groundTruthEvents, 

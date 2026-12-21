@@ -4,10 +4,13 @@ using Maldact.Core.Config;
 
 namespace Maldact.Common.Configuration.JsonConfiguration;
 
-/// <summary>
-/// Provides a JSON-backed, file-based implementation of the configuration provider with atomic writes and strict validation.
-/// </summary>
-/// <typeparam name="TConfig">The strongly-typed configuration schema.</typeparam>
+/// <summary>Loads a configuration object from a JSON file, validates it, and writes changes back.</summary>
+/// <typeparam name="TConfig">The configuration type.</typeparam>
+/// <remarks>
+/// Property names are matched case-insensitively and enums are read by name. Comments and trailing commas are not
+/// accepted. Validation covers the data annotations of the top-level object; nested objects are not checked
+/// recursively.
+/// </remarks>
 public sealed class JsonConfigurationProvider<TConfig> : IConfigurationProvider<TConfig> 
     where TConfig: class, new()
 {
@@ -28,13 +31,14 @@ public sealed class JsonConfigurationProvider<TConfig> : IConfigurationProvider<
     /// <inheritdoc />
     public TConfig Config { get; private set; }
     
-    /// <summary>
-    /// Initializes a new instance of the provider and immediately loads and validates the configuration from disk.
-    /// </summary>
-    /// <param name="filePath">The absolute path to the JSON configuration file.</param>
-    /// <exception cref="FileNotFoundException">Thrown if the target configuration file does not exist.</exception>
-    /// <exception cref="ArgumentException">Thrown if the file path is null or empty.</exception>
-    /// <exception cref="InvalidDataException">Thrown if the target configuration is empty or invalid.</exception>
+    /// <summary>Loads and validates the configuration at <paramref name="filePath"/>.</summary>
+    /// <param name="filePath">Path to the JSON file.</param>
+    /// <exception cref="ArgumentException">The path is empty.</exception>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
+    /// <exception cref="InvalidDataException">The file contains the JSON literal <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The JSON is malformed, or the configuration fails validation.
+    /// </exception>
     public JsonConfigurationProvider(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
@@ -51,7 +55,7 @@ public sealed class JsonConfigurationProvider<TConfig> : IConfigurationProvider<
 
         try
         {
-            // use shared read access to prevent crashes if the file is locked by an external reader
+            // let other processes keep the file open while we read it
             using var stream = new FileStream(_filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             
             var configInstance = JsonSerializer.Deserialize<TConfig>(stream, ReadOptions) 
@@ -71,7 +75,6 @@ public sealed class JsonConfigurationProvider<TConfig> : IConfigurationProvider<
     {
         if (config == null) throw new ArgumentNullException(nameof(config));
 
-        // strictly enforce validation before allowing in-memory state mutations
         ValidateState(config, "Update Payload");
 
         lock (_stateLock)
@@ -87,20 +90,19 @@ public sealed class JsonConfigurationProvider<TConfig> : IConfigurationProvider<
         {
             var tempPath = _filePath + ".tmp";
             
-            // write to a temporary file first to prevent corruption from mid-write process crashes
+            // write to a temporary file first, so a crash mid-write can't corrupt the original
             using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 JsonSerializer.Serialize(stream, Config, WriteOptions);
             }
             
-            // perform atomic OS-level replacement
             File.Move(tempPath, _filePath, overwrite: true);
         }
     }
 
-    /// <summary>
-    /// Validates the configuration model against its data annotation constraints.
-    /// </summary>
+    /// <summary>Throws if <paramref name="config"/> violates its data annotations.</summary>
+    /// <param name="config">The configuration to check.</param>
+    /// <param name="source">Where the configuration came from, for the error message.</param>
     private static void ValidateState(TConfig config, string source)
     {
         var validationContext = new ValidationContext(config);

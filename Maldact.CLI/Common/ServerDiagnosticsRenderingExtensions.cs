@@ -4,16 +4,12 @@ using Spectre.Console.Rendering;
 
 namespace Maldact.CLI.Common;
 
-/// <summary>
-/// Provides advanced visual layout engines for rendering server infrastructure health diagnostics.
-/// </summary>
+/// <summary>Displays server metrics in the terminal.</summary>
 public static class ServerDiagnosticsRenderingExtensions
 {
-    /// <summary>
-    /// Generates a structured, dual-zone dashboard layout mapping server activity metrics to terminal panels.
-    /// </summary>
-    /// <param name="metrics">The server diagnostic metrics.</param>
-    /// <returns>A compound layout renderable object fit for live terminal views.</returns>
+    /// <summary>Creates the dashboard shown by the server and status commands.</summary>
+    /// <param name="metrics">The metrics to show.</param>
+    /// <returns>A renderable that can be printed once or updated live.</returns>
     public static IRenderable RenderDashboard(this ServerDiagnosticMetrics metrics)
     {
         var uptime = DateTimeOffset.Now - metrics.ServerStartTime;
@@ -21,7 +17,6 @@ public static class ServerDiagnosticsRenderingExtensions
 
         var grid = new Grid().AddColumns(2).Expand();
 
-        // allocate explicit empty column headers to fulfill the table layout requirements
         var streamsStyle = metrics.ActiveStreamingSessions > 0 ? "[white]" : "[grey]";
         var sessionTable = new Table().NoBorder().HideHeaders().AddColumns("", "").Expand();
         sessionTable.AddRow("[grey]Active Ingestion Channels:[/]", $"{streamsStyle}{metrics.ActiveStreamingSessions}[/]");
@@ -33,7 +28,6 @@ public static class ServerDiagnosticsRenderingExtensions
         var resourceTable = new Table().NoBorder().HideHeaders().AddColumns("", "").Expand();
         resourceTable.AddRow("[grey]Total Telemetry Records:[/]", $"{recordsStyle}{metrics.TotalCachedResults}[/]");
         
-        // calculate memory strictly using double primitives to prevent float truncation precision bugs
         double memoryMb = metrics.EstimatedMemoryUsageBytes / 1024.0 / 1024.0;
         var memoryStyle = memoryMb > 512.0 ? "[yellow]" : "[white]";
         resourceTable.AddRow("[grey]Estimated Results Allocation:[/]", $"{memoryStyle}{memoryMb:F2} MB[/]");

@@ -4,32 +4,34 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Preprocessing.DSPs;
 
-/// <summary>
-/// Normalizes streaming data by scaling values to a proportional range between 0 and 1.
-/// Can use global bounds or dynamically calculate bounds per chunk.
-/// </summary>
+/// <summary>Scales each feature so that its minimum maps to 0 and its maximum to 1.</summary>
+/// <remarks>
+/// Bounds that are not given are computed separately for each chunk, so the result depends on the chunk size.
+/// Chunks are larger when preprocessing a dataset than when streaming, so prefer fixed bounds. Values outside fixed
+/// bounds are not clipped.
+/// </remarks>
 public class MinMaxNormalizer : IDataPreprocessor
 {
-    /// <summary>
-    /// The number of features per time step in the input stream.
-    /// </summary>
+    /// <inheritdoc />
     public int InputDimension { get; }
     
-    /// <summary>
-    /// The number of features per time step after processing. Matches InputDimension.
-    /// </summary>
+    /// <inheritdoc />
     public int OutputDimension { get; }
     
     private readonly float[]? _globalMins;
     private readonly float[]? _globalMaxes;
 
-    /// <summary>
-    /// Initializes a new instance of the MinMaxNormalizer.
-    /// </summary>
-    /// <param name="dimension">The number of features in the data stream.</param>
-    /// <param name="globalMins">Optional array of absolute minimums per feature. If null, calculated per chunk.</param>
-    /// <param name="globalMaxes">Optional array of absolute maximums per feature. If null, calculated per chunk.</param>
-    /// <exception cref="ArgumentException">Thrown if provided bounds arrays do not perfectly match the dimension.</exception>
+    /// <summary>Creates a normalizer.</summary>
+    /// <param name="dimension">Number of features per timestep.</param>
+    /// <param name="globalMins">
+    /// Minimum of each feature, or <see langword="null"/> to use the minimum of each chunk.
+    /// </param>
+    /// <param name="globalMaxes">
+    /// Maximum of each feature, or <see langword="null"/> to use the maximum of each chunk.
+    /// </param>
+    /// <exception cref="ArgumentException">
+    /// The length of a bounds array differs from <paramref name="dimension"/>.
+    /// </exception>
     public MinMaxNormalizer(int dimension, float[]? globalMins = null, float[]? globalMaxes = null)
     {
         InputDimension = OutputDimension = dimension;
@@ -46,10 +48,7 @@ public class MinMaxNormalizer : IDataPreprocessor
         _globalMaxes = globalMaxes;
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of data, applying min-max scaling to each feature via pooled memory.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier to be processed.</param>
+    /// <inheritdoc />
     public void Process(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -58,7 +57,6 @@ public class MinMaxNormalizer : IDataPreprocessor
         int timeSteps = input.Length / InputDimension;
         Span<float> output = chunk.AdvancePreprocessingStep(timeSteps * OutputDimension);
 
-        // precompute local bounds to prevent cache thrashing in main loop
         float[] mins = new float[InputDimension];
         float[] inverseRanges = new float[InputDimension];
 
@@ -69,17 +67,15 @@ public class MinMaxNormalizer : IDataPreprocessor
             float range = max - min;
             
             mins[f] = min;
-            // div by zero protection + invert for faster multiplication later
+            // a constant feature maps to 0
             inverseRanges[f] = range == 0f ? 0f : 1f / range; 
         }
 
-        // hot path: cache-friendly linear memory access 
         for (int t = 0; t < timeSteps; t++)
         {
             int offset = t * InputDimension;
             for (int f = 0; f < InputDimension; f++)
             {
-                // scaling via multiplication
                 if (inverseRanges[f] == 0f) 
                 {
                     output[offset + f] = 0f;

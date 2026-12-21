@@ -7,14 +7,10 @@ using Spectre.Console.Cli.Help;
 
 namespace Maldact.CLI.Commands.Results;
 
-/// <summary>
-/// Settings for queried result deletion.
-/// </summary>
+/// <summary>Arguments of <c>results query delete</c>.</summary>
 public sealed class ResultsQueryDeleteSettings : QuerySettings;
 
-/// <summary>
-/// Requests the deletion of matching results.
-/// </summary>
+/// <summary>The <c>results query delete</c> command: deletes results selected by time and class.</summary>
 public sealed class ResultsQueryDeleteCommand : BaseResultsCommand<ResultsQueryDeleteSettings>
 {
     /// <inheritdoc />

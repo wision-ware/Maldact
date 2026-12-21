@@ -6,18 +6,14 @@ using Maldact.Core.Results;
 
 namespace Maldact.Backend.ML.Consolidation;
 
-/// <summary>
-/// Implements exponential moving average (EMA) smoothing for delayed windows.
-/// </summary>
+/// <summary>Scores a window with an exponential moving average.</summary>
 public struct ExponentialScorer : IWindowScorer
 {
     private readonly float _alpha;
     private float _accumulator;
     
-    /// <summary>
-    /// Initializes a new instance of the exponential scorer.
-    /// </summary>
-    /// <param name="alpha">The smoothing factor (0 to 1) dictating the decay rate.</param>
+    /// <summary>Creates a scorer.</summary>
+    /// <param name="alpha">Weight of the newest frame, from 0 to 1.</param>
     public ExponentialScorer(float alpha)
     {
         _alpha = alpha;
@@ -27,16 +23,20 @@ public struct ExponentialScorer : IWindowScorer
     /// <inheritdoc />
     public float CalculateScore(float incomingValue, float exitingValue) 
     {
-        // ema disregards trailing buffer exits, only reacting to the incoming delta
+        // the average decays by itself, so the frame leaving the window doesn't matter
         _accumulator = (incomingValue * _alpha) + (_accumulator * (1f - _alpha));
         return _accumulator;
     }
 }
 
 /// <summary>
-/// Aggregates frame predictions into events using an exponential moving average (EMA) hysteresis threshold.
-/// Incorporates a physical delay line to align event boundaries accurately without phase shift.
+/// Starts an event when the exponential moving average of a class reaches one threshold, and ends it when the
+/// average falls to a lower one.
 /// </summary>
+/// <remarks>
+/// Event boundaries are delayed by the average's effective window, 2 / alpha - 1 frames, to make up for the time
+/// the average takes to react.
+/// </remarks>
 public class ExponentialHysteresisResultConsolidator : ITunableResultConsolidator
 {
     private readonly SlidingWindowConsolidationEngine<ExponentialScorer> _engine;
@@ -47,15 +47,13 @@ public class ExponentialHysteresisResultConsolidator : ITunableResultConsolidato
     private readonly double _frameRateHz;
     private readonly ClassificationClass[] _classes;
 
-    /// <summary>
-    /// Initializes a new instance of the exponential hysteresis consolidator.
-    /// </summary>
-    /// <param name="frameRateHz">The sampling frequency of the incoming prediction frames.</param>
-    /// <param name="sessionStartTime">The chronological start point of the data stream.</param>
-    /// <param name="classes">The array of target classes mapped to the inference output indices.</param>
-    /// <param name="alpha">The smoothing factor (0 to 1) dictating the decay rate.</param>
-    /// <param name="activationThreshold">The absolute EMA value required to activate an event.</param>
-    /// <param name="deactivationThreshold">The absolute EMA value at which an active event closes.</param>
+    /// <summary>Creates a consolidator for one stream.</summary>
+    /// <param name="frameRateHz">Rate of the prediction frames, in Hz.</param>
+    /// <param name="sessionStartTime">Time of the stream's first frame.</param>
+    /// <param name="classes">The classes, in the order of the model's outputs.</param>
+    /// <param name="alpha">Weight of the newest frame, from 0 to 1.</param>
+    /// <param name="activationThreshold">Average at or above which an event starts.</param>
+    /// <param name="deactivationThreshold">Average at or below which an event ends.</param>
     public ExponentialHysteresisResultConsolidator(
         double frameRateHz, 
         StreamTime sessionStartTime, 
@@ -78,20 +76,14 @@ public class ExponentialHysteresisResultConsolidator : ITunableResultConsolidato
             activationThreshold, deactivationThreshold, new ExponentialScorer(alpha));
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of inference predictions via the exponential delayed engine using pooled memory.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier in the Inferred state.</param>
+    /// <inheritdoc />
     public void Consolidate(PipelineChunk chunk)
     {
         var results = _engine.Consolidate(chunk.CurrentData);
         chunk.TransitionToConsolidated(results);
     }
 
-    /// <summary>
-    /// Retrieves the DTO representing the active configuration of the exponential consolidator.
-    /// </summary>
-    /// <returns>The populated exponential configuration object.</returns>
+    /// <inheritdoc />
     public ConsolidatorConfiguration GetConsolidatorConfiguration() => new ExponentialConfiguration
     {
         ActivationDensity = _activation,

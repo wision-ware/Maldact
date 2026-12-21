@@ -16,10 +16,10 @@ using static TorchSharp.torch;
 
 namespace Maldact.Backend.ML.Builders;
 
-/// <summary>
-/// A centralized factory responsible for parsing deployment artifacts and spawning stateful, 
-/// stream-specific inference orchestrators.
-/// </summary>
+/// <summary>Creates inference engines from a deployment artifact.</summary>
+/// <remarks>
+/// Tree models are loaded once and shared by all engines. GRU and CNN models are loaded again for each engine.
+/// </remarks>
 public class InferenceEngineFactory : IInferenceEngineFactory
 {
     private readonly DeploymentArtifact _artifact;
@@ -28,13 +28,14 @@ public class InferenceEngineFactory : IInferenceEngineFactory
     private readonly MLContext? _mlContext;
     private readonly ITransformer? _cachedTreeModel;
 
-    /// <summary>
-    /// Initializes the inference factory from a given deployment artifact.
-    /// </summary>
-    /// <param name="artifact">The deployment artifact to build from.</param>
-    /// <exception cref="ArgumentNullException">Thrown if the artifact is null.</exception>
-    /// <exception cref="ArgumentException">Thrown if the artifact is invalid.</exception>
-    /// <exception cref="InvalidOperationException">Thrown if the artifact contains conflicting members.</exception>
+    /// <summary>Reads the artifact and, for tree ensembles, loads the model.</summary>
+    /// <param name="artifact">The artifact to serve.</param>
+    /// <exception cref="ArgumentException">
+    /// The artifact has no model specification or preprocessing contract.
+    /// </exception>
+    /// <exception cref="InvalidOperationException">
+    /// The artifact's parameters do not belong to its algorithm.
+    /// </exception>
     public InferenceEngineFactory(DeploymentArtifact artifact)
     {
         _artifact = artifact ?? throw new ArgumentNullException(nameof(artifact));
@@ -44,7 +45,6 @@ public class InferenceEngineFactory : IInferenceEngineFactory
         
         _torchDevice = cuda.is_available() ? CUDA : CPU;
 
-        // gracefully abort Torch/CNN initialization and load the ML.NET context
         if (spec.Algorithm == ModelSpecification.AlgorithmType.TreeEnsemble)
         {
             if (_artifact.Parameters is not TreeModelParameters treeParams)

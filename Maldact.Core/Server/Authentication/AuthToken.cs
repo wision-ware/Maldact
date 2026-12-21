@@ -1,9 +1,7 @@
 namespace Maldact.Core.Server.Authentication;
 
-/// <summary>
-/// Represents an immutable cryptographic token used for session authentication.
-/// </summary>
-/// <param name="Value">The underlying secure token string.</param>
+/// <summary>An access key. <see cref="ToString"/> hides the value, so that keys do not end up in logs.</summary>
+/// <param name="Value">The key.</param>
 public sealed record AuthToken(string Value)
 {
     /// <inheritdoc />

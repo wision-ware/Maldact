@@ -7,9 +7,13 @@ using Maldact.Core.Results;
 namespace Maldact.Backend.ML.Consolidation;
 
 /// <summary>
-/// Aggregates sequential frame predictions into events using a strict confidence threshold and a hang-frame duration.
-/// Optimized for zero-allocation streaming via buffer reuse and flat memory spans.
+/// Starts an event when a class probability reaches a threshold, and ends it after a number of consecutive frames
+/// below the threshold.
 /// </summary>
+/// <remarks>
+/// An event spans its first to its last frame at or above the threshold. Shorter dips in between count towards its
+/// score and centroid. An event that is still open when the stream ends is never returned.
+/// </remarks>
 public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
 {
     private readonly float _threshold;
@@ -19,12 +23,12 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
     
     private long _totalFramesProcessed;
     
-    // committed accumulations representing the official event bounds
+    // sums over the frames that belong to the event for certain
     private readonly double[] _centroidAccumulators;
     private readonly double[] _centroidWeightTotals;
     
-    // volatile accumulations capturing sub-threshold dips. 
-    // committed if the event recovers, discarded if the event hangs and closes.
+    // sums over the current dip below the threshold:
+    // added to the event if it recovers, dropped if it ends
     private readonly double[] _pendingCentroidAccumulators;
     private readonly double[] _pendingWeightTotals;
     
@@ -34,17 +38,14 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
 
     private readonly TimeStamper _stamper;
     
-    // reuse buffer to eliminate gen0 collection spikes during chunk streams
     private readonly List<ResultEntry> _yieldBuffer = new();
 
-    /// <summary>
-    /// Initializes a new instance of the threshold attention consolidator.
-    /// </summary>
-    /// <param name="frameRateHz">The sampling frequency of the incoming prediction frames.</param>
-    /// <param name="sessionStartTime">The chronological start point of the data stream.</param>
-    /// <param name="classes">The array of target classes mapped to the inference output indices.</param>
-    /// <param name="threshold">The activation threshold to trigger an event.</param>
-    /// <param name="hangFrames">The number of patience frames before dropping an event.</param>
+    /// <summary>Creates a consolidator for one stream.</summary>
+    /// <param name="frameRateHz">Rate of the prediction frames, in Hz.</param>
+    /// <param name="sessionStartTime">Time of the stream's first frame.</param>
+    /// <param name="classes">The classes, in the order of the model's outputs.</param>
+    /// <param name="threshold">Probability at or above which a frame belongs to an event.</param>
+    /// <param name="hangFrames">Number of consecutive frames below the threshold after which the event ends.</param>
     public ThresholdAttentionResultConsolidator(
         double frameRateHz, 
         StreamTime sessionStartTime, 
@@ -69,11 +70,7 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
         _stamper = new TimeStamper(frameRateHz, sessionStartTime);
     }
 
-    /// <summary>
-    /// Processes a sequential chunk of inference predictions via flat memory spans.
-    /// Safely transitions the pipeline chunk to the Consolidated state and releases its unmanaged memory buffer.
-    /// </summary>
-    /// <param name="chunk">The zero-allocation data carrier in the Inferred state.</param>
+    /// <inheritdoc />
     public void Consolidate(PipelineChunk chunk)
     {
         ReadOnlySpan<float> input = chunk.CurrentData;
@@ -108,11 +105,10 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
                         
                         _lastHitIndices[j] = _totalFramesProcessed; 
                         
-                        // flush pending dip values (if any) to the main accumulator + add current frame
+                        // the event recovered, so the frames of the dip belong to it
                         _centroidAccumulators[j] += _pendingCentroidAccumulators[j] + (_totalFramesProcessed * prob);
                         _centroidWeightTotals[j] += _pendingWeightTotals[j] + prob;
                         
-                        // reset pending buffer as we are now stable above threshold
                         _pendingCentroidAccumulators[j] = 0;
                         _pendingWeightTotals[j] = 0;
                     }
@@ -132,15 +128,13 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
                                 _stamper.GetTime(_lastHitIndices[j]),
                                 _stamper.GetTime((long)centroidIndex),
                                 meanScore,
-                                Guid.NewGuid().ToString("N") // N skips hyphen formatting overhead
+                                Guid.NewGuid().ToString("N")
                             ));
 
                             _active[j] = false;
                         }
                         else
                         {
-                            // accumulate in volatile memory. 
-                            // if we hit hangFrames, this is safely discarded. if we recover, it is committed.
                             _pendingCentroidAccumulators[j] += _totalFramesProcessed * prob;
                             _pendingWeightTotals[j] += prob;
                         }
@@ -149,7 +143,6 @@ public class ThresholdAttentionResultConsolidator : ITunableResultConsolidator
             }
         }
 
-        // commit the results and safely return the float buffer to the ArrayPool
         chunk.TransitionToConsolidated(_yieldBuffer.Count > 0 ? _yieldBuffer.ToArray() : Array.Empty<ResultEntry>());
     }
 

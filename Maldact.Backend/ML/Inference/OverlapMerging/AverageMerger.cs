@@ -1,12 +1,14 @@
 namespace Maldact.Backend.ML.Inference.OverlapMerging;
 
-/// <summary>
-/// An overlap resolution strategy that calculates the mathematical mean of conflicting probabilities.
-/// </summary>
+/// <summary>Averages the earlier and the newer prediction.</summary>
+/// <remarks>
+/// With more than two overlapping windows, the result is weighted towards the newest one, because each merge halves
+/// the weight of the earlier ones.
+/// </remarks>
 public readonly struct AverageMerger : IOverlapMerger
 {
     /// <inheritdoc />
-    /// <exception cref="ArgumentException">Thrown if span lengths do not match.</exception>
+    /// <exception cref="ArgumentException">The spans differ in length.</exception>
     public void Merge(Span<float> head, ReadOnlySpan<float> tail)
     {
         if (head.Length != tail.Length)

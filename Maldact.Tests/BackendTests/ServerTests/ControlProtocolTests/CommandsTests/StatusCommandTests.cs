@@ -5,9 +5,7 @@ using Maldact.Backend.Server.ControlProtocol.Commands;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Verifies the secure retrieval and serialization of server telemetry.
-/// </summary>
+/// <summary>Tests <see cref="StatusCommand"/>.</summary>
 public class StatusCommandTests
 {
     [Fact]

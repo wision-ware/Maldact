@@ -14,16 +14,12 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI;
 
-/// <summary>
-/// Main entry point class for the Maldact command-line interface.
-/// </summary>
+/// <summary>Entry point of the <c>maldact</c> command-line tool.</summary>
 internal sealed class Program
 {
-    /// <summary>
-    /// Executes the core command routing application loop.
-    /// </summary>
-    /// <param name="args">The command-line arguments provided by the operator.</param>
-    /// <returns>The execution exit code (0 for success, non-zero for failure).</returns>
+    /// <summary>Registers all commands and runs the requested one.</summary>
+    /// <param name="args">The command-line arguments.</param>
+    /// <returns>0 on success, otherwise an error code.</returns>
     public static async Task<int> Main(string[] args)
     {
         var app = new CommandApp();

@@ -5,9 +5,7 @@ using Maldact.Backend.Server.Streaming;
 
 namespace Maldact.Tests.BackendTests.DiagnosticsTests;
 
-/// <summary>
-/// Verifies the compile-time JSON source generation, string enum conversion, and camelCase naming policies for telemetry payloads.
-/// </summary>
+/// <summary>Tests <see cref="DiagnosticMetricsSerializer"/>.</summary>
 public class DiagnosticMetricsSerializerTests
 {
     

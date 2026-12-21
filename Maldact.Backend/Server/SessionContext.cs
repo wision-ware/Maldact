@@ -9,27 +9,32 @@ using Maldact.Core.Streaming;
 
 namespace Maldact.Backend.Server;
 
-/// <summary>
-/// Encapsulates the strict state, security identity, and runtime dependencies for an individual client session securely.
-/// </summary>
+/// <summary>The state of a control connection and the server functions available to its commands.</summary>
 internal class SessionContext
 {
-    /// <summary>
-    /// Defines a delegate signature for retrieving an existing streaming slot based on access claims.
-    /// </summary>
+    /// <summary>Finds the streaming slot of an access pass.</summary>
+    /// <param name="accessPass">The pass to look up.</param>
+    /// <param name="slot">The slot, or <see langword="null"/> if the pass has none.</param>
+    /// <returns>Whether the pass has a slot.</returns>
     public delegate bool SlotTryGetter(AccessPass accessPass, out StreamingSlot? slot);
     
-    /// <summary>
-    /// Defines a delegate signature for reserving a new streaming slot based on access claims.
-    /// </summary>
+    /// <summary>Reserves a new streaming slot for an access pass, replacing its previous slot and results.</summary>
+    /// <param name="accessPass">The pass to reserve for.</param>
+    /// <param name="slot">The new slot, or <see langword="null"/> if none was reserved.</param>
+    /// <returns><see langword="false"/> if the pass already has a reserved or active slot.</returns>
     public delegate bool SlotTryBooker(AccessPass accessPass, out StreamingSlot? slot);
 
     private readonly CancellationTokenSource _runtimeCancellationTokenSource;
 
-    /// <summary>
-    /// Initializes a new, secure session context with validated dependencies.
-    /// </summary>
-    /// <exception cref="ArgumentNullException">Thrown if any required dependency is missing.</exception>
+    /// <summary>Creates an unauthenticated session.</summary>
+    /// <param name="authenticator">Checks access keys.</param>
+    /// <param name="streamingManager">Accepts the session's data connections.</param>
+    /// <param name="slotGetter">Finds existing slots.</param>
+    /// <param name="slotBooker">Reserves new slots.</param>
+    /// <param name="diagnosticsGetter">
+    /// Returns the latest metrics, or <see langword="null"/> if there are none yet.
+    /// </param>
+    /// <param name="runtimeCancellationTokenSource">Stops the server when cancelled.</param>
     public SessionContext(
         IAuthenticator authenticator, 
         StreamingManager streamingManager,
@@ -48,72 +53,50 @@ internal class SessionContext
         Id = new SessionId();
     }
     
-    /// <summary>
-    /// Gets the authentication engine bound to this session.
-    /// </summary>
+    /// <summary>Checks access keys.</summary>
     public IAuthenticator Authenticator { get; }
     
-    /// <summary>
-    /// Gets the streaming manager responsible for routing raw network ingestion.
-    /// </summary>
+    /// <summary>Accepts data connections.</summary>
     public StreamingManager StreamingManager { get; }
 
-    /// <summary>
-    /// Gets the globally unique identifier for this session.
-    /// </summary>
+    /// <summary>Unique ID of the session.</summary>
     public SessionId Id { get; }
 
-    /// <summary>
-    /// Gets the validated security pass for the current user, if authenticated.
-    /// </summary>
+    /// <summary>The session's access pass, or <see langword="null"/> before authentication.</summary>
     public AccessPass? AccessPass { get; private set; }
     
-    /// <summary>
-    /// Gets a value indicating whether the session has been successfully authenticated.
-    /// </summary>
+    /// <summary>Whether the session has authenticated.</summary>
     public bool IsAuthenticated => AccessPass is not null;
 
-    /// <summary>
-    /// Gets the injected function used to retrieve active slots.
-    /// </summary>
+    /// <summary>Finds the streaming slot of an access pass.</summary>
     public SlotTryGetter TryGetSlot { get; }
 
-    /// <summary>
-    /// Gets the injected function used to reserve new slots.
-    /// </summary>
+    /// <summary>Reserves a new streaming slot for an access pass.</summary>
     public SlotTryBooker TryBookSlot { get; }
     
-    /// <summary>
-    /// Gets the injected function used to poll internal server telemetry.
-    /// </summary>
+    /// <summary>Returns the server's latest metrics.</summary>
     public Func<ServerDiagnosticMetrics?> GetServerDiagnosticMetrics { get; }
     
-    /// <summary>
-    /// Gets the cancellation token indicating when the server runtime is shutting down.
-    /// </summary>
+    /// <summary>Cancelled when the server shuts down.</summary>
     public CancellationToken ServerCancellationToken => _runtimeCancellationTokenSource.Token;
 
-    /// <summary>
-    /// Authenticates the session, locking in the provided access claims.
-    /// </summary>
-    /// <param name="pass">The validated security pass.</param>
-    /// <exception cref="InvalidOperationException">Thrown if the session is already authenticated.</exception>
+    /// <summary>Marks the session as authenticated.</summary>
+    /// <param name="pass">The pass that belongs to the client's access key.</param>
+    /// <exception cref="InvalidOperationException">The session is already authenticated.</exception>
     public void SetAuthenticatedState(AccessPass pass)
     {
         if (IsAuthenticated) throw new InvalidOperationException("Session is already authenticated.");
         AccessPass = pass ?? throw new ArgumentNullException(nameof(pass));
     }
 
-    /// <summary>
-    /// Issues a global termination request to the underlying server runtime.
-    /// </summary>
-    /// <exception cref="UnauthorizedAccessException">Thrown if the session does not possess administrative privileges.</exception>
+    /// <summary>Stops the server after half a second.</summary>
+    /// <exception cref="UnauthorizedAccessException">The session has no admin access.</exception>
     public void RequestServerShutdown()
     {
         if (AccessPass?.AccessRole != AccessPass.Role.Admin)
             throw new UnauthorizedAccessException("Only administrators can initiate a server shutdown.");
         
-        // time bomb to ensure response goes through before shutdown
+        // wait until the response has been sent
         _ = Task.Run(async () => 
         {
             await Task.Delay(500);

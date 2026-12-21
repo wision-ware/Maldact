@@ -4,13 +4,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Get;
 
-/// <summary>
-/// Settings container for getting the Server Configuration path.
-/// </summary>
+/// <summary>Arguments of <c>config get server-configuration</c>.</summary>
 public sealed class ConfigGetServerConfigurationSettings : GetSettings;
 
 /// <summary>
-/// Locates and inspects the indexed config file path pointing to the indexed Server Configuration.
+/// The <c>config get server-configuration</c> command: prints the path of the registered server configuration.
 /// </summary>
 public sealed class ConfigGetServerConfigurationCommand : AsyncCommand<ConfigGetServerConfigurationSettings>
 {

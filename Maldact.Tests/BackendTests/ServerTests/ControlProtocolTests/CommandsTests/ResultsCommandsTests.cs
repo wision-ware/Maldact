@@ -16,14 +16,9 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.CommandsTests;
 
-/// <summary>
-/// Verifies the command line argument parsing, routing security, and repository interactions for result queries.
-/// </summary>
+/// <summary>Tests <see cref="ResultsCommands"/>.</summary>
 public class ResultsCommandsTests
 {
-    /// <summary>
-    /// Proves that unauthenticated execution attempts are safely intercepted by the wrapper.
-    /// </summary>
     [Fact]
     public async Task Execute_Unauthenticated_ReturnsUnauthorized()
     {
@@ -40,10 +35,6 @@ public class ResultsCommandsTests
         repo.GetLatestCalled.Should().BeFalse();
     }
 
-    /// <summary>
-    /// Verifies that commands gracefully output an error message when the session 
-    /// is authenticated but lacks an active repository slot.
-    /// </summary>
     [Fact]
     public async Task Execute_NoSlot_ReturnsRepositoryNotFound()
     {
@@ -60,9 +51,6 @@ public class ResultsCommandsTests
         repo.QueryCalled.Should().BeFalse();
     }
 
-    /// <summary>
-    /// Proves that providing valid result IDs correctly bridges the command line arguments to the repository get method.
-    /// </summary>
     [Fact]
     public async Task Get_WithValidIds_CallsRepositoryGetAsync()
     {
@@ -79,10 +67,6 @@ public class ResultsCommandsTests
         repo.LastIdsRequested.Should().BeEquivalentTo("req-1", "req-2");
     }
 
-    /// <summary>
-    /// Verifies that the nested subcommand structure and complex temporal/class filtering options 
-    /// perfectly parse into a strongly-typed ResultQuery without crashing.
-    /// </summary>
     [Fact]
     public async Task QueryDelete_WithFilters_BuildsCorrectResultQuery()
     {
@@ -90,7 +74,7 @@ public class ResultsCommandsTests
         var context = CreateContext(isAuthenticated: true, hasSlot: true, out var repo);
         var (config, _) = BuildCommandConfig(context);
 
-        // act: notice 'delete' is successfully traversed as a subcommand of 'query'
+        // act: delete is a subcommand of query
         var exitCode = await config.InvokeAsync("query delete --min 1000 --max 5000 --filter car truck");
 
         // assert
@@ -100,14 +84,12 @@ public class ResultsCommandsTests
         var query = repo.LastQuery;
         query.Should().NotBeNull();
         
-        // verify StreamTime parsing boundaries
         query!.MinTime.Should().NotBeNull();
         query.MinTime!.Value.IsAbsolute.Should().BeFalse(); // parsed from double '1000' -> ms
         
         query.MaxTime.Should().NotBeNull();
         query.MaxTime!.Value.IsAbsolute.Should().BeFalse(); // parsed from double '5000' -> ms
 
-        // verify Class mapping
         query.Classes.Should().NotBeNull();
         query.Classes.Should().HaveCount(2);
         query.Classes!.Select(c => c.ClassName).Should().BeEquivalentTo("car", "truck");
@@ -115,9 +97,7 @@ public class ResultsCommandsTests
 
     // --- SETUP HELPERS & STUBS ---
 
-    /// <summary>
-    /// Wraps the command tree in an isolated invocation configuration with capture streams.
-    /// </summary>
+    /// <summary>Creates a parser for the commands that captures their error output.</summary>
     private static (CommandLineConfiguration Config, CommandResultCapture ErrorCapture) BuildCommandConfig(SessionContext context)
     {
         var command = new ResultsCommands(context).Command;
@@ -130,9 +110,7 @@ public class ResultsCommandsTests
         return (config, errCapture);
     }
 
-    /// <summary>
-    /// Bootstraps a secure test context capable of satisfying or rejecting authentication and slot requirements.
-    /// </summary>
+    /// <summary>Creates a session, optionally authenticated and with a slot.</summary>
     private static SessionContext CreateContext(bool isAuthenticated, bool hasSlot, out SpyResultRepository repo)
     {
         repo = new SpyResultRepository();
@@ -177,9 +155,7 @@ public class ResultsCommandsTests
     private class StubAuthenticator : IAuthenticator { public bool Authenticate(AuthToken token, out AccessPass? pass) { pass = null; return false; } }
     private class StubInferenceFactory : IInferenceEngineFactory { public IInferenceEngine Create(StreamTime sessionStartTime) => throw new NotImplementedException(); }
 
-    /// <summary>
-    /// A localized spy to record exact repository interactions and verify argument mapping.
-    /// </summary>
+    /// <summary>Records which repository methods were called and with which arguments.</summary>
     private class SpyResultRepository : IResultRepository
     {
         public bool GetLatestCalled { get; private set; }

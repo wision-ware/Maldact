@@ -7,9 +7,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.MLTests.ConsolidationTests;
 
-/// <summary>
-/// Verifies the delayed-reader mechanics, boundary clamping, and O(1) centroid math of the sliding window consolidator.
-/// </summary>
+/// <summary>Tests <see cref="SlidingWindowHysteresisResultConsolidator"/>.</summary>
 public class SlidingWindowHysteresisResultConsolidatorTests
 {
     private readonly ClassificationClass[] _dummyClasses = 

@@ -124,24 +124,22 @@ public class TreeLabeledBatchFormatterTests
         var result = sut.Format(batch);
 
         // assert
-        // Feature Shape Validation -> [BatchSize (2), SeqLen * FeatDim (6)]
+        // [batch, timesteps * features]
         result.FeatureShape.Should().BeEquivalentTo(new long[] { 2, 6 });
         
-        // Target Shape Validation -> [BatchSize (2), NumClasses (2)]
+        // [batch, classes]
         result.TargetShape.Should().BeEquivalentTo(new long[] { 2, 2 });
 
-        // Memory flattening exact match (Linear squash)
         result.FlattenedFeatures.Should().BeEquivalentTo([
-            1f, 2f, 3f, 4f, 5f, 6f,        // w1 (completely squashed)
-            7f, 8f, 9f, 10f, 11f, 12f      // w2 (completely squashed)
+            1f, 2f, 3f, 4f, 5f, 6f,        // one row per window
+            7f, 8f, 9f, 10f, 11f, 12f      // one row per window
         ], options => options.WithStrictOrdering());
         
-        // Targets should just be zeroed out [Batch * Classes]
+        // there are no events, so all targets are 0
         result.FlattenedTargets.Should().OnlyContain(t => t == 0f);
         result.FlattenedTargets.Length.Should().Be(4); // 2 windows * 2 classes
     }
 
-    // Helper to spin up dummy windows with predictable array sizes
     private static RawTrainingWindow CreateMockWindow(int seqLen, int featureDim)
     {
         var features = new float[seqLen][];

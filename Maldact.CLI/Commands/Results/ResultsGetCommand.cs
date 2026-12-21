@@ -8,17 +8,15 @@ using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.CLI.Commands.Results;
 
-/// <summary>Settings to fetch explicitly targeted inference logs.</summary>
+/// <summary>Arguments of <c>results get</c>.</summary>
 public sealed class ResultsGetSettings : GlobalCommandSettings
 {
-    /// <summary>Gets the list of requested event IDs.</summary>
+    /// <summary>IDs of the results to print.</summary>
     [CommandArgument(0, "[result-ids]")]
     public string[] ResultIds { get; init; } = [];
 }
 
-/// <summary>
-/// Requests and prints classification results matching provided IDs.
-/// </summary>
+/// <summary>The <c>results get</c> command: prints results by ID.</summary>
 public sealed class ResultsGetCommand : BaseResultsCommand<ResultsGetSettings>
 {
     /// <inheritdoc />

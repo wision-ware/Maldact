@@ -3,9 +3,7 @@ using Maldact.Backend.Server;
 
 namespace Maldact.Tests.BackendTests.ServerTests;
 
-/// <summary>
-/// Verifies the certificate generation and management
-/// </summary>
+/// <summary>Tests <see cref="CertificateManager"/>.</summary>
 public class CertificateManagerTests
 {
     

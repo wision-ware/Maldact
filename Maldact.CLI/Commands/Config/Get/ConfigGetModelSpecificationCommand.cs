@@ -5,13 +5,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Get;
 
-/// <summary>
-/// Settings container for getting the Model Specification path.
-/// </summary>
+/// <summary>Arguments of <c>config get model-specification</c>.</summary>
 public sealed class ConfigGetModelSpecificationSettings : GetSettings;
 
 /// <summary>
-/// Locates and inspects the indexed config file path pointing to the indexed Model Specification.
+/// The <c>config get model-specification</c> command: prints the path of the registered model specification.
 /// </summary>
 public sealed class ConfigGetModelSpecificationCommand : AsyncCommand<ConfigGetModelSpecificationSettings>
 {
@@ -23,6 +21,7 @@ public sealed class ConfigGetModelSpecificationCommand : AsyncCommand<ConfigGetM
         return Task.FromResult(0);
     }
 
+    /// <summary>Prints a registered path, or an error if there is none.</summary>
     internal static void RenderSingleComponentPath(string label, string? path)
     {
         if (string.IsNullOrWhiteSpace(path))

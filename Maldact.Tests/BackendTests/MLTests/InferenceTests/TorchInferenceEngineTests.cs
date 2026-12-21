@@ -6,10 +6,7 @@ using TorchSharp;
 
 namespace Maldact.Tests.BackendTests.MLTests.InferenceTests;
 
-/// <summary>
-/// Verifies the pre-allocated buffering, sequence extraction, overlap resolution, 
-/// and zero-allocation span mechanics of the TorchSharp inference engine.
-/// </summary>
+/// <summary>Tests <see cref="TorchInferenceEngine{TMerger}"/>.</summary>
 public class TorchInferenceEngineTests
 {
     [Fact]
@@ -58,8 +55,7 @@ public class TorchInferenceEngineTests
         sut.Classify(chunk1);
         sut.Classify(chunk2);
 
-        // A chunk that buffers but does not emit frames still transitions to Inferred state, 
-        // but its output buffer length will be zero.
+        // the chunk still moves on to the Inferred state, but without any output frames
         chunk1.State.Should().Be(ChunkState.Inferred);
         chunk1.CurrentData.Length.Should().Be(0);
         
@@ -108,7 +104,6 @@ public class TorchInferenceEngineTests
         }
     }
 
-    // Dummy struct merger for compilation
     private struct AverageMerger : IOverlapMerger
     {
         public void Merge(Span<float> current, ReadOnlySpan<float> historical) { }

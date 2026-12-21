@@ -3,23 +3,17 @@ using Maldact.Core.ML;
 namespace Maldact.Core.Results;
 
 /// <summary>
-/// Defines temporal and categorical boundaries used to filter inference results.
+/// Selects results by class and start time. Conditions left as <see langword="null"/> match everything.
 /// </summary>
 public record ResultQuery
 { 
-    /// <summary>
-    /// Gets the set of target classes to filter by. If null, all classes are included.
-    /// </summary>
+    /// <summary>The classes to include.</summary>
     public IReadOnlySet<ClassificationClass>? Classes { get; init; }
     
-    /// <summary>
-    /// Gets the lower temporal bound of the query.
-    /// </summary>
+    /// <summary>Earliest start time to include.</summary>
     public StreamTime? MinTime { get; init; }
     
-    /// <summary>
-    /// Gets the upper temporal bound of the query.
-    /// </summary>
+    /// <summary>Latest start time to include.</summary>
     public StreamTime? MaxTime { get; init; }
 
     /// <inheritdoc />
@@ -47,7 +41,7 @@ public record ResultQuery
         
         if (Classes != null)
         {
-            // order-independent hashing for sets
+            // XOR makes the hash independent of the set's iteration order
             int classHash = 0;
             foreach (var cls in Classes)
                 classHash ^= cls.GetHashCode();

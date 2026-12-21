@@ -6,28 +6,26 @@ using Spectre.Console.Cli;
 namespace Maldact.CLI.Commands.Config.Set;
 
 /// <summary>
-/// Provides an optimized abstract platform orchestrating boilerplate path evaluation, schema checking, and state generation.
+/// Base class for the <c>config set</c> commands: checks that a file is valid, then saves its full path in the
+/// configuration index.
 /// </summary>
-/// <typeparam name="TSettings">The structural command settings mapping metadata inputs.</typeparam>
-/// <typeparam name="TConfig">The strongly typed configuration schema class being targeted.</typeparam>
+/// <typeparam name="TSettings">The command's arguments.</typeparam>
+/// <typeparam name="TConfig">The type of configuration the file must contain.</typeparam>
 public abstract class BaseConfigSetCommand<TSettings, TConfig> : AsyncCommand<TSettings> 
     where TSettings : SetSettings 
     where TConfig : class, new()
 {
-    /// <summary>
-    /// Gets the clear display label of the configuration subsystem block.
-    /// </summary>
+    /// <summary>Name of the configuration, for messages.</summary>
     protected abstract string SubsystemLabel { get; }
 
-    /// <summary>
-    /// Applies structural record updates to the target property slot within the current configuration index layer.
-    /// </summary>
+    /// <summary>Returns a copy of the index with the new path.</summary>
+    /// <param name="baseIndex">The current index.</param>
+    /// <param name="verifiedPath">Full path of the checked file, or <see langword="null"/> to remove the entry.</param>
     protected abstract ConfigurationIndex ApplyMutation(ConfigurationIndex baseIndex, string? verifiedPath);
 
     /// <inheritdoc />
     protected sealed override Task<int> ExecuteAsync(CommandContext context, TSettings settings, CancellationToken ct)
     {
-        // verify the structural reset signal sequence before performing schema structural calls
         bool isResetSequence = string.Equals(settings.ConfigFilePath, "null", StringComparison.OrdinalIgnoreCase);
         string? resolvedPath = isResetSequence ? null : Path.GetFullPath(settings.ConfigFilePath);
 

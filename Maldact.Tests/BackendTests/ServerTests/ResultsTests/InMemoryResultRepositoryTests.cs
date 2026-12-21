@@ -5,9 +5,7 @@ using Maldact.Core.Results;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ResultsTests;
 
-/// <summary>
-/// Verifies the thread-safety, chronological sorting, and soft-delete index compaction of the in-memory repository.
-/// </summary>
+/// <summary>Tests <see cref="InMemoryResultRepository"/>.</summary>
 public class InMemoryResultRepositoryTests
 {
 
@@ -129,8 +127,8 @@ public class InMemoryResultRepositoryTests
         await repo.SaveAsync(new[]
         {
             CreateEntry("1", 100),
-            CreateEntry("2", 200), // to be discrete deleted (ghost)
-            CreateEntry("3", 300, className: "Target-X"), // to be query deleted
+            CreateEntry("2", 200), // deleted by ID
+            CreateEntry("3", 300, className: "Target-X"), // deleted by query
             CreateEntry("4", 400)
         });
 
@@ -159,7 +157,7 @@ public class InMemoryResultRepositoryTests
         
         var tasks = new List<Task>();
 
-        // act: blast concurrent writes, point reads, and queries across the thread pool
+        // act: write, read, and query from many threads at once
         for (int i = 0; i < writers; i++)
         {
             int writerId = i;
@@ -171,7 +169,6 @@ public class InMemoryResultRepositoryTests
 
                 await repo.SaveAsync(batch);
                 
-                // concurrent read pressure
                 _ = await repo.GetCountAsync();
                 _ = await repo.GetLatestAsync();
                 _ = await repo.GetAsync(new[] { $"{writerId}-0" });
@@ -185,9 +182,7 @@ public class InMemoryResultRepositoryTests
         totalCount.Should().Be(writers * entriesPerWriter, "no writes should be dropped due to race conditions.");
     }
 
-    /// <summary>
-    /// Scaffolds a complete ResultEntry using relative StreamTimes for straightforward offset math.
-    /// </summary>
+    /// <summary>Creates a result with relative times.</summary>
     private static ResultEntry CreateEntry(string id, double startMs, double durationMs = 50, string className = "TargetA", float score = 0.9f)
     {
         var start = new StreamTime(TimeSpan.FromMilliseconds(startMs));

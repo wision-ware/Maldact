@@ -7,10 +7,7 @@ using Maldact.Core.ML.Training;
 
 namespace Maldact.Tests.BackendTests.MLTests.BuildersTests;
 
-/// <summary>
-/// Verifies the defensive boundary conditions, dimensional math calculations, 
-/// and algorithm-specific formatting injections for the streaming data loader builder.
-/// </summary>
+/// <summary>Tests <see cref="DataLoaderBuilderExtensions"/>.</summary>
 public class DataLoaderBuilderExtensionsTests
 {
     
@@ -56,7 +53,7 @@ public class DataLoaderBuilderExtensionsTests
         var loader = new StubDataLoader(100.0);
         var config = CreateValidConfig();
         
-        // inject nulls to bypass initializers and test the builder's internal guards
+        // values that a deserializer could leave unset
         var missingWindowSize = CreateValidSpec(ModelSpecification.AlgorithmType.Gru);
         typeof(ModelSpecification).GetProperty(nameof(ModelSpecification.WindowSize))!.SetValue(missingWindowSize, null);
 
@@ -121,7 +118,6 @@ public class DataLoaderBuilderExtensionsTests
         OutputDimension = 2,
         WindowSize = 100,
         WindowStride = 50,
-        // Provide mock inner configurations so downstream formatters don't null reference if they validate
         Gru = new GruParameters { HiddenSize = 64, NumLayers = 2, Dropout = 0.2 },
         Cnn = new CnnParameters { ChannelSizes = new[] { 16, 32 }, KernelSize = 3, Stride = 1 },
         Tree = new TreeParameters { EnsembleType = TreeParameters.TreeType.RandomForest, NumberOfTrees = 100, MaxDepth = 6 }
@@ -145,7 +141,6 @@ public class DataLoaderBuilderExtensionsTests
         public StubDataLoader(double hz)
         {
             SampleRateHz = hz;
-            // Assumes ClassificationClass constructor signature matching previous setups
             Classes = new[] { new ClassificationClass("TargetA"), new ClassificationClass("TargetB") };
         }
 

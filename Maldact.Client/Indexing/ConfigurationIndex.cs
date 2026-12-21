@@ -1,12 +1,12 @@
 namespace Maldact.Client.Indexing;
 
 /// <summary>
-/// Represents an immutable snapshot of file paths pointing to the core application configuration files.
+/// Paths of the registered configuration files. An entry is <see langword="null"/> if no file is registered.
 /// </summary>
-/// <param name="ServerConfigurationPath">The path to the ServerConfiguration config.</param>
-/// <param name="PreprocessingContractPath">The path to the PreprocessingContract config.</param>
-/// <param name="TrainingConfigurationPath">The path to the TrainingConfiguration config.</param>
-/// <param name="ModelSpecificationPath">The path to the ModelSpecification config.</param>
+/// <param name="ServerConfigurationPath">Path of the server configuration.</param>
+/// <param name="PreprocessingContractPath">Path of the preprocessing contract.</param>
+/// <param name="TrainingConfigurationPath">Path of the training configuration.</param>
+/// <param name="ModelSpecificationPath">Path of the model specification.</param>
 public sealed record ConfigurationIndex(
     string? ServerConfigurationPath,
     string? PreprocessingContractPath,

@@ -3,19 +3,18 @@ using Maldact.Core.ML.Training;
 namespace Maldact.Backend.ML.Training.BatchFormatting;
 
 /// <summary>
-/// Formats raw time-series windows into 2D tensors specifically tailored for 
-/// Tree-based models (e.g., Random Forest, XGBoost) or fully connected Dense Neural Networks.
+/// Formats training windows into batches for tree ensembles. Each window becomes a single row with one target per
+/// class.
 /// </summary>
 public class TreeLabeledBatchFormatter : ILabeledBatchFormatter
 {
     private readonly string[] _classes;
     private readonly double _windowDurationMs;
 
-    /// <summary>
-    /// Initializes a new instance of the TreeLabeledBatchFormatter.
-    /// </summary>
-    /// <param name="classes">The array of classification labels.</param>
-    /// <param name="windowDuration">The fixed temporal duration of every window in the batch.</param>
+    /// <summary>Creates a formatter.</summary>
+    /// <param name="classes">Class names, in the order of the model's outputs.</param>
+    /// <param name="windowDuration">Duration of every window.</param>
+    /// <exception cref="ArgumentException"><paramref name="classes"/> is empty.</exception>
     public TreeLabeledBatchFormatter(string[] classes, TimeSpan windowDuration)
     {
         ArgumentNullException.ThrowIfNull(classes);
@@ -25,13 +24,9 @@ public class TreeLabeledBatchFormatter : ILabeledBatchFormatter
         _windowDurationMs = windowDuration.TotalMilliseconds;
     }
 
-    /// <summary>
-    /// Flattens a batch of 2D windows into contiguous 1D memory arrays representing 2D tensors.
-    /// Time and feature dimensions are squashed together.
-    /// Shape: [BatchSize, SequenceLength * FeatureDimension].
-    /// </summary>
-    /// <param name="rawBatch">The list of raw training windows to format.</param>
-    /// <returns>A formatted batch containing the flattened features, window-level targets, and their 2D shapes.</returns>
+    /// <inheritdoc />
+    /// <returns>Features of shape [batch, timesteps * features] and targets of shape [batch, classes].</returns>
+    /// <exception cref="InvalidOperationException">The windows differ in size.</exception>
     public FormattedLabeledBatch Format(IReadOnlyList<RawTrainingWindow> rawBatch)
     {
         ArgumentNullException.ThrowIfNull(rawBatch);
@@ -47,17 +42,14 @@ public class TreeLabeledBatchFormatter : ILabeledBatchFormatter
         {
             var window = rawBatch[b];
 
-            // Validate against jagged time dimensions
             if (window.Features.Length != seqLen)
                 throw new InvalidOperationException($"Jagged batch detected: Window {b} has {window.Features.Length} timesteps, expected {seqLen}.");
 
             for (int s = 0; s < seqLen; s++)
             {
-                // Validate against jagged feature dimensions
                 if (window.Features[s].Length != featureDim)
                     throw new InvalidOperationException($"Jagged batch detected: Window {b}, step {s} has {window.Features[s].Length} features, expected {featureDim}.");
                 
-                // Modern span copy for linear sequence processing
                 window.Features[s].AsSpan().CopyTo(
                     flatFeatures.AsSpan((b * seqLen * featureDim) + (s * featureDim), featureDim)
                 );

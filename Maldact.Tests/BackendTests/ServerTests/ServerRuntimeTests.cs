@@ -13,14 +13,9 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.BackendTests.ServerTests;
 
-/// <summary>
-/// Verifies the global server lifecycle, session slot routing, and telemetry calculations.
-/// </summary>
+/// <summary>Tests <see cref="ServerRuntime"/>.</summary>
 public class ServerRuntimeTests
 {
-    /// <summary>
-    /// Proves that the server successfully releases network ports and background tasks upon cancellation.
-    /// </summary>
     [Fact]
     public async Task RunAsync_WhenCancelled_GracefullyShutsDownListeners()
     {
@@ -31,17 +26,13 @@ public class ServerRuntimeTests
         // act
         var runTask = runtimeSetup.Runtime.RunAsync(cts.Token);
         
-        // trigger the global shutdown
         await cts.CancelAsync();
         
-        // assert - if the server doesn't clean up or throws TaskCanceledException, this will crash
+        // assert - must complete without an exception
         await FluentActions.Invoking(() => runTask)
             .Should().NotThrowAsync("the runtime must swallow OperationCanceledException and exit cleanly.");
     }
 
-    /// <summary>
-    /// Verifies that the slot booking delegate strictly prevents duplicate active sessions for a single access pass.
-    /// </summary>
     [Fact]
     public void TryBookSlot_ExistingActiveSlot_PreventsDuplicateBooking()
     {
@@ -57,7 +48,7 @@ public class ServerRuntimeTests
         var success1 = (bool)tryBookSlot.Invoke(runtime, args1)!;
         var slot1 = (StreamingSlot)args1[1]!;
         
-        // forcefully activate the slot to trigger the duplicate block
+        // an active slot can't be booked again
         slot1.TryActivate("127.0.0.1");
 
         // act - attempt duplicate booking
@@ -70,9 +61,6 @@ public class ServerRuntimeTests
         args2[1].Should().BeNull();
     }
 
-    /// <summary>
-    /// Mathematically proves the telemetry loop calculates aggregate memory footprint accurately based on constants.
-    /// </summary>
     [Fact]
     public async Task TelemetryLoop_CalculatesEstimatedMemoryAccurately()
     {
@@ -80,7 +68,7 @@ public class ServerRuntimeTests
         using var runtimeSetup = CreateRuntime(new MockRepository(cachedCount: 10)); // 10 results * 96 bytes = 960 bytes
         var runtime = runtimeSetup.Runtime;
         
-        // forcefully inject an active slot to be picked up by the telemetry loop
+        // add an active slot for the telemetry loop to find
         var pass = new AccessPass(AccessPass.Role.User);
         var tryBookSlot = GetPrivateMethod(runtime, "TryBookSlot");
         var args = new object?[] { pass, null };
@@ -106,7 +94,7 @@ public class ServerRuntimeTests
         progress.LastReport!.ActiveStreamingSessions.Should().Be(1);
         progress.LastReport.TotalCachedResults.Should().Be(10);
         
-        // 96 is the assumed ResultEntry.EstimatedBytesAllocated constant
+        // 96 is ResultEntry.EstimatedBytesAllocated
         progress.LastReport.EstimatedMemoryUsageBytes.Should().Be(960, "10 cached results * 96 bytes per result = 960 bytes.");
     }
 
@@ -140,9 +128,7 @@ public class ServerRuntimeTests
         return new RuntimeSetup(runtime, rsa, transient, cert);
     }
 
-    /// <summary>
-    /// Bundles disposable cryptographic resources to ensure strict memory cleanup after tests.
-    /// </summary>
+    /// <summary>A server and the certificates to dispose after the test.</summary>
     private record RuntimeSetup(ServerRuntime Runtime, RSA Rsa, X509Certificate2 TransientCert, X509Certificate2 ExportedCert) : IDisposable
     {
         public void Dispose()
@@ -170,9 +156,7 @@ public class ServerRuntimeTests
     private class StubAuthenticator : IAuthenticator { public bool Authenticate(AuthToken token, out AccessPass? pass) { pass = null; return false; } }
     private class StubInferenceFactory : IInferenceEngineFactory { public IInferenceEngine Create(StreamTime sessionStartTime) => throw new NotImplementedException(); }
 
-    /// <summary>
-    /// A predictable repository mock to feed deterministic numbers into the telemetry engine.
-    /// </summary>
+    /// <summary>A repository that reports a fixed number of results.</summary>
     private class MockRepository(int cachedCount) : IResultRepository
     {
         public Task<int> GetCountAsync() => Task.FromResult(cachedCount);

@@ -3,9 +3,7 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Get;
 
-/// <summary>
-/// Settings schema sharing global flags for all configuration getter queries.
-/// </summary>
+/// <summary>Shared arguments of the <c>config get</c> commands.</summary>
 public class GetSettings : GlobalCommandSettings
 {
 }

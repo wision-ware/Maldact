@@ -3,14 +3,9 @@ using Maldact.Backend.Server.ControlProtocol.Responses;
 
 namespace Maldact.Tests.BackendTests.ServerTests.ControlProtocolTests.ResponsesTests;
 
-/// <summary>
-/// Verifies the strict proprietary text framing format required for client network parsing.
-/// </summary>
+/// <summary>Tests <see cref="CommandResponse"/>.</summary>
 public class CommandResponseTests
 {
-    /// <summary>
-    /// Ensures that responses without payloads format compactly without injecting protocol framing boundaries.
-    /// </summary>
     [Fact]
     public void ToString_NoPayload_FormatsBasicMessage()
     {
@@ -25,9 +20,6 @@ public class CommandResponseTests
         serialized.Should().NotContain("[PAYLOAD START]");
     }
 
-    /// <summary>
-    /// Proves that multiline payloads are strictly framed with the required protocol tags.
-    /// </summary>
     [Fact]
     public void ToString_WithPayload_InjectsFramingBoundaries()
     {
@@ -42,9 +34,6 @@ public class CommandResponseTests
         serialized.Should().Be(expected);
     }
 
-    /// <summary>
-    /// Verifies that empty message fields correctly omit the colon separator.
-    /// </summary>
     [Fact]
     public void ToString_EmptyMessage_OmitsColon()
     {

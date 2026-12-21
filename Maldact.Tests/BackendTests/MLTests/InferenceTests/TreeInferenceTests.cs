@@ -6,10 +6,7 @@ using Microsoft.ML;
 
 namespace Maldact.Tests.BackendTests.MLTests.InferenceTests;
 
-/// <summary>
-/// Verifies the zero-allocation buffering, chronological flattening math, and stride mechanics 
-/// of the classical ML.NET tree inference engine operating on PipelineChunks.
-/// </summary>
+/// <summary>Tests <see cref="TreeInferenceEngine"/>.</summary>
 public class TreeInferenceEngineTests
 {
     [Fact]

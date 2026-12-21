@@ -4,9 +4,7 @@ using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.Tests.CommonTests.ExtensionsTests;
 
-/// <summary>
-/// Verifies the correctness of telemetry rate calculations across pipeline transformations.
-/// </summary>
+/// <summary>Tests the sample rate and frame rate extensions.</summary>
 public class TelemetryRateExtensionTests
 {
     [Fact]

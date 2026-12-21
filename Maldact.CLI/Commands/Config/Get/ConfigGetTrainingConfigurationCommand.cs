@@ -4,13 +4,11 @@ using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Config.Get;
 
-/// <summary>
-/// Settings container for getting the Training Configuration path.
-/// </summary>
+/// <summary>Arguments of <c>config get training-configuration</c>.</summary>
 public sealed class ConfigGetTrainingConfigurationSettings : GetSettings;
 
 /// <summary>
-/// Locates and inspects the indexed config file path pointing to the indexed Training Configuration.
+/// The <c>config get training-configuration</c> command: prints the path of the registered training configuration.
 /// </summary>
 public sealed class ConfigGetTrainingConfigurationCommand : AsyncCommand<ConfigGetTrainingConfigurationSettings>
 {
