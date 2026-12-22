@@ -30,18 +30,19 @@ public sealed class ConnectSettings : GlobalCommandSettings
 /// <summary>
 /// The <c>connect</c> command: logs in to a server and, if that works, saves the connection for later commands.
 /// </summary>
-public sealed class ConnectCommand : AsyncCommand<ConnectSettings>
+public sealed class ConnectCommand(ITerminal terminal, IConnectionStateIndexManager connectionStateIndexManager)
+    : AsyncCommand<ConnectSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ConnectSettings settings, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(settings.Host))
         {
-            Terminal.Error.MarkupLine("[bold red]Error:[/] Server host address cannot be empty.");
+            terminal.Error.MarkupLine("[bold red]Error:[/] Server host address cannot be empty.");
             return -1;
         }
 
-        Terminal.Error.MarkupLine($"[grey]Attempting to connect to {settings.Host}:{settings.Port}...[/]");
+        terminal.Error.MarkupLine($"[grey]Attempting to connect to {settings.Host}:{settings.Port}...[/]");
 
         var connection = new ConnectionStateIndex
         {
@@ -55,25 +56,25 @@ public sealed class ConnectCommand : AsyncCommand<ConnectSettings>
             // only checks the connection, later commands open their own
             await using var client = await MaldactClient.ConnectAsync(connection);
             
-            GlobalConnectionStateIndexManager.SetNewState(connection);
+            connectionStateIndexManager.SetNewState(connection);
             
-            Terminal.Out.MarkupLine("[bold green]✔ Connection verified and saved successfully.[/]");
+            terminal.Out.MarkupLine("[bold green]✔ Connection verified and saved successfully.[/]");
             return 0;
         }
         catch (AuthenticationException)
         {
-            Terminal.Error.MarkupLine("[bold red]Authentication Failed:[/] The server rejected the provided token.");
+            terminal.Error.MarkupLine("[bold red]Authentication Failed:[/] The server rejected the provided token.");
             return 1;
         }
         catch (Exception ex) when (ex is SocketException or TimeoutException or IOException)
         {
-            Terminal.Error.MarkupLine($"[bold red]Network Error:[/] Could not reach the server at {settings.Host}:{settings.Port}.");
+            terminal.Error.MarkupLine($"[bold red]Network Error:[/] Could not reach the server at {settings.Host}:{settings.Port}.");
             return 1;
         }
         catch (Exception ex)
         {
-            Terminal.Error.MarkupLine("[bold red]Connection Error:[/] Communication with the remote server was lost.");
-            Terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
+            terminal.Error.MarkupLine("[bold red]Connection Error:[/] Communication with the remote server was lost.");
+            terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
             return 1;
         }
     }

@@ -7,13 +7,14 @@ using Spectre.Console.Cli;
 namespace Maldact.CLI.Commands.Disconnect;
 
 /// <summary>The <c>disconnect</c> command: deletes the saved connection. The server is not contacted.</summary>
-public sealed class DisconnectCommand : Command
+public sealed class DisconnectCommand(ITerminal terminal, IConnectionStateIndexManager connectionStateIndexManager)
+    : Command
 {
     /// <inheritdoc />
     protected override int Execute(CommandContext context, CancellationToken ct)
     {
-        GlobalConnectionStateIndexManager.SetNewState(null);
-        Terminal.Out.MarkupLine("[bold green]✔ Successfully disconnected from the active server gateway profile.[/]");
+        connectionStateIndexManager.SetNewState(null);
+        terminal.Out.MarkupLine("[bold green]✔ Successfully disconnected from the active server gateway profile.[/]");
         return 0;
     }
 }

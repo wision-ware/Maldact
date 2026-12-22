@@ -1,3 +1,4 @@
+using Maldact.CLI.Common;
 using Maldact.Client.Indexing;
 using Maldact.Core.Config.ConfigDefinitions;
 using Spectre.Console;
@@ -11,7 +12,8 @@ public sealed class ConfigSetModelSpecificationSettings : SetSettings;
 /// <summary>
 /// The <c>config set model-specification</c> command: registers a model specification for later commands.
 /// </summary>
-public sealed class ConfigSetModelSpecificationCommand : BaseConfigSetCommand<ConfigSetModelSpecificationSettings, ModelSpecification>
+public sealed class ConfigSetModelSpecificationCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+    : BaseConfigSetCommand<ConfigSetModelSpecificationSettings, ModelSpecification>(terminal, configurationIndexManager)
 {
     /// <inheritdoc />
     protected override string SubsystemLabel => "Model Specification";

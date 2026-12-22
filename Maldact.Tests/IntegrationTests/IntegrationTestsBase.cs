@@ -1,19 +1,12 @@
 using System.Text.Json;
+using Maldact.Backend.ML.Packaging;
 using Maldact.Backend.ML.Training.Data;
-using Maldact.CLI.Commands.Config;
-using Maldact.CLI.Commands.Config.Get;
-using Maldact.CLI.Commands.Config.Set;
-using Maldact.CLI.Commands.Connect;
-using Maldact.CLI.Commands.Dataset;
-using Maldact.CLI.Commands.Disconnect;
-using Maldact.CLI.Commands.Model;
-using Maldact.CLI.Commands.Results;
-using Maldact.CLI.Commands.Server;
-using Maldact.CLI.Commands.Status;
-using Maldact.CLI.Commands.Stream;
 using Maldact.CLI.Common;
+using Maldact.CLI.Composition;
 using Maldact.Client.Indexing;
 using Maldact.Core.Config.ConfigDefinitions;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
 using Spectre.Console;
 using Spectre.Console.Cli;
 using Spectre.Console.Testing;
@@ -36,6 +29,12 @@ public abstract class IntegrationTestBase : IDisposable
     
     /// <summary>Captured standard error.</summary>
     protected TestConsole Error { get; }
+
+    /// <summary>The consoles that commands write to.</summary>
+    protected Terminal Terminal { get; }
+
+    /// <summary>The services that commands use. Replacements can be added at any time.</summary>
+    protected IServiceCollection Services { get; }
     protected CommandApp App { get; }
 
     protected IntegrationTestBase()
@@ -49,71 +48,14 @@ public abstract class IntegrationTestBase : IDisposable
         Error = new TestConsole();
         
         // redirect the CLI's output to the captured consoles
-        Terminal.Out = Out;
-        Terminal.Error = Error;
+        Terminal = new Terminal { Out = Out, Error = Error };
         AnsiConsole.Console = Out;
         
-        App = new CommandApp(); 
-        
-        App.Configure(config =>
-        {
-            config.ConfigureConsole(Out);
+        Services = new ServiceCollection().AddMaldactCli();
+        Services.AddSingleton<ITerminal>(Terminal);
 
-            config.PropagateExceptions();
-
-            config.AddBranch("server", server =>
-            {
-                server.AddCommand<ServerStartCommand>("start");
-                server.AddCommand<ServerStopCommand>("stop");
-                server.AddCommand<ServerStatusCommand>("status");
-            });
-
-            config.AddBranch("model", model =>
-            {
-                model.AddCommand<ModelTrainCommand>("train");
-            });
-
-            config.AddBranch("results", results =>
-            {
-                results.AddCommand<ResultsLatestCommand>("latest");
-                results.AddCommand<ResultsGetCommand>("get");
-                results.AddCommand<ResultsDeleteCommand>("delete");
-                results.AddCommand<ResultsQueryCommand>("query");
-                results.AddBranch("query", query =>
-                {
-                    query.AddCommand<ResultsQueryDeleteCommand>("delete");
-                });
-            });
-
-            config.AddCommand<ConnectCommand>("connect");
-            config.AddCommand<DisconnectCommand>("disconnect");
-            config.AddCommand<StatusCommand>("status");
-            config.AddCommand<StreamCommand>("stream");
-
-            config.AddBranch("config", cfg =>
-            {
-                cfg.AddBranch("get", get =>
-                {
-                    get.AddCommand<ConfigGetModelSpecificationCommand>("model-specification");
-                    get.AddCommand<ConfigGetPreprocessingContractCommand>("preprocessing-contract");
-                    get.AddCommand<ConfigGetTrainingConfigurationCommand>("training-configuration");
-                    get.AddCommand<ConfigGetServerConfigurationCommand>("server-configuration");
-                });
-                cfg.AddBranch("set", set =>
-                {
-                    set.AddCommand<ConfigSetModelSpecificationCommand>("model-specification");
-                    set.AddCommand<ConfigSetPreprocessingContractCommand>("preprocessing-contract");
-                    set.AddCommand<ConfigSetTrainingConfigurationCommand>("training-configuration");
-                    set.AddCommand<ConfigSetServerConfigurationCommand>("server-configuration");
-                });
-                cfg.AddCommand<ConfigListCommand>("list");
-            });
-
-            config.AddBranch("dataset", dataset =>
-            {
-                dataset.AddCommand<DatasetProcessCommand>("process");
-            });
-        });
+        App = CliApp.Create(Services);
+        App.Configure(config => config.ConfigureConsole(Out));
         
         // 1. Model specification
         _sampleModelSpec = new ModelSpecification
@@ -189,6 +131,14 @@ public abstract class IntegrationTestBase : IDisposable
             Preprocessing = _sampleContract
         };
     }
+
+    /// <summary>Makes <c>server start</c> serve this artifact instead of loading one from disk.</summary>
+    protected void UseArtifact(DeploymentArtifact artifact) =>
+        Services.AddSingleton(Mock.Of<IArtifactLoader>(l => l.LoadAsync(It.IsAny<string>()) == Task.FromResult(artifact)));
+
+    /// <summary>Makes <c>stream</c> read this stream instead of standard input.</summary>
+    protected void UseStandardInput(Stream stream) =>
+        Services.AddSingleton(Mock.Of<IStreamInputSource>(s => s.Open(null) == stream));
 
     /// <summary>Writes a configuration to a JSON file and returns its path.</summary>
     protected string WriteConfigFile<T>(string fileName, T data) where T : class

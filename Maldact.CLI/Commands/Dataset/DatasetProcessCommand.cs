@@ -35,7 +35,8 @@ public sealed class DatasetProcessSettings : GlobalCommandSettings
 }
 
 /// <summary>The <c>dataset process</c> command: preprocesses a raw dataset for training.</summary>
-public sealed class DatasetProcessCommand : AsyncCommand<DatasetProcessSettings>
+public sealed class DatasetProcessCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+    : AsyncCommand<DatasetProcessSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, DatasetProcessSettings settings, CancellationToken ct)
@@ -49,7 +50,7 @@ public sealed class DatasetProcessCommand : AsyncCommand<DatasetProcessSettings>
         {
             if (!File.Exists(settings.ContractPath))
             {
-                Terminal.Error.MarkupLine($"[bold red]File error:[/] Specified preprocessing contract override file missing: [yellow]{settings.ContractPath}[/]");
+                terminal.Error.MarkupLine($"[bold red]File error:[/] Specified preprocessing contract override file missing: [yellow]{settings.ContractPath}[/]");
                 return 1;
             }
             
@@ -58,18 +59,18 @@ public sealed class DatasetProcessCommand : AsyncCommand<DatasetProcessSettings>
         }
         else
         {   
-            var provider = GlobalConfigurationIndexManager.GetPreprocessingContractProvider();
+            var provider = configurationIndexManager.GetPreprocessingContractProvider();
             contract = provider?.Config;
         }
 
         if (contract == null)
         {
-            Terminal.Error.MarkupLine($"[bold red]Error:[/] No processing parameters specified. Provide a local contract " +
+            terminal.Error.MarkupLine($"[bold red]Error:[/] No processing parameters specified. Provide a local contract " +
                                       $"path using [grey]--contract[/] or run the configuration command to register a global contract state first.");
             return 1;
         }
 
-        await Terminal.Error.Status()
+        await terminal.Error.Status()
             .Spinner(Spinner.Known.Dots)
             .SpinnerStyle(Style.Parse("green bold"))
             .StartAsync($"Processing dataset files using multi-threaded execution pools (Threads: {settings.MaxParallelism})...", async ctx =>
@@ -78,8 +79,8 @@ public sealed class DatasetProcessCommand : AsyncCommand<DatasetProcessSettings>
                 await orchestrator.ProcessDatasetAsync(sourceDir, targetDir, contract, settings.MaxParallelism);
             });
 
-        Terminal.Out.MarkupLine("[bold green]✔ Dataset compilation completed successfully.[/]");
-        Terminal.Out.MarkupLine($"[grey]Outputs written to target environment folder:[/] [white]{targetDir}[/]");
+        terminal.Out.MarkupLine("[bold green]✔ Dataset compilation completed successfully.[/]");
+        terminal.Out.MarkupLine($"[grey]Outputs written to target environment folder:[/] [white]{targetDir}[/]");
 
         return 0;
     }

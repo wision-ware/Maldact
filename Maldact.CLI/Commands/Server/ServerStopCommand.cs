@@ -14,29 +14,30 @@ public sealed class ServerStopSettings : ConnectionSettings
 }
 
 /// <summary>The <c>server stop</c> command: stops the connected server. Requires an admin key.</summary>
-public sealed class ServerStopCommand : AsyncCommand<ServerStopSettings>
+public sealed class ServerStopCommand(ITerminal terminal, IConnectionResolver connectionResolver)
+    : AsyncCommand<ServerStopSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ServerStopSettings settings, CancellationToken ct)
     {
-        var connection = settings.GetRequiredConnection();
+        var connection = connectionResolver.GetRequiredConnection(settings);
         if (connection == null) return -1;
 
-        Terminal.Error.MarkupLine("[grey]Connecting to server control channel...[/]");
+        terminal.Error.MarkupLine("[grey]Connecting to server control channel...[/]");
 
         try
         {
             await using var client = await MaldactClient.ConnectAsync(connection);
             
-            Terminal.Error.MarkupLine("[grey]Sending stop command to the server...[/]");
+            terminal.Error.MarkupLine("[grey]Sending stop command to the server...[/]");
             var response = await client.SendControlCommandAsync(new StopServerCommand());
             switch (response.Type)
             {
                 case ResponseType.Ok:
-                    Terminal.Out.MarkupLine("[bold green]✔ Server stop command completed successfully.[/]");
+                    terminal.Out.MarkupLine("[bold green]✔ Server stop command completed successfully.[/]");
                     break;
                 case ResponseType.Error:
-                    Terminal.Error.MarkupLine($"[bold red]Error: {response.Message}[/]");
+                    terminal.Error.MarkupLine($"[bold red]Error: {response.Message}[/]");
                     break;
                 default:
                     throw new ArgumentOutOfRangeException("Unexpected response type: " + response.Type);
@@ -45,8 +46,8 @@ public sealed class ServerStopCommand : AsyncCommand<ServerStopSettings>
         }
         catch (Exception ex)
         {
-            Terminal.Error.MarkupLine("[bold red]Connection Error:[/] Communication with the remote server was lost.");
-            Terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
+            terminal.Error.MarkupLine("[bold red]Connection Error:[/] Communication with the remote server was lost.");
+            terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
             return -1;
         }
     }

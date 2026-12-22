@@ -5,7 +5,6 @@ using Maldact.Backend.Diagnostics;
 using Maldact.Backend.ML;
 using Maldact.Backend.ML.Builders;
 using Maldact.Backend.ML.Inference;
-using Maldact.Backend.ML.Packaging;
 using Maldact.Backend.Server;
 using Maldact.Backend.Server.Authentication;
 using Maldact.Backend.Server.Builders;
@@ -53,11 +52,11 @@ public sealed class ServerStartSettings : GlobalCommandSettings
 /// The <c>server start</c> command: serves a deployment artifact and shows a live dashboard until stopped.
 /// </summary>
 /// <remarks>The server listens on the loopback interface only.</remarks>
-public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
+public sealed class ServerStartCommand(
+    ITerminal terminal,
+    IConfigurationIndexManager configurationIndexManager,
+    IArtifactLoader artifactLoader) : AsyncCommand<ServerStartSettings>
 {
-    /// <summary>Replaces the artifact loaded from disk. For tests.</summary>
-    internal static DeploymentArtifact? ArtifactOverride = null;
-    
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ServerStartSettings settings, CancellationToken ct)
     {
@@ -65,7 +64,7 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
         ServerRuntime? runtime = null;
         int ctPort = settings.ControlPort;
         
-        await Terminal.Error.Status()
+        await terminal.Error.Status()
             .Spinner(Spinner.Known.Dots)
             .SpinnerStyle(Style.Parse("yellow bold"))
             .StartAsync("Starting Maldact server...", async ctx =>
@@ -73,7 +72,7 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
                 ctx.Status("Loading server configuration...");
                 if (settings.ConfigPath is null)
                 {
-                    serverConfigProvider = GlobalConfigurationIndexManager.GetServerConfigurationProvider() 
+                    serverConfigProvider = configurationIndexManager.GetServerConfigurationProvider() 
                                            ?? throw new InvalidDataException("No server configuration found in application index.");
                 }
                 else
@@ -85,7 +84,7 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
                 var certificate = CertificateManager.GetCertificate();
 
                 ctx.Status($"Loading deployment artifact zip: {Path.GetFileName(settings.ArtifactPath)}...");
-                var artifact = ArtifactOverride ?? await ArtifactManager.LoadDeploymentZipAsync(settings.ArtifactPath);
+                var artifact = await artifactLoader.LoadAsync(settings.ArtifactPath);
 
                 ctx.Status("Initializing inference engine...");
                 var inferenceFactory = new InferenceEngineFactory(artifact);
@@ -123,10 +122,10 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
             bool shutdownConfirmed = false;
             while (!shutdownConfirmed)
             {
-                Terminal.Out.MarkupLine($"[bold green]✔ Server running on port[/] [yellow]{ctPort}[/][bold green]." +
+                terminal.Out.MarkupLine($"[bold green]✔ Server running on port[/] [yellow]{ctPort}[/][bold green]." +
                                         $"[/] Press [yellow]'Q'[/] to stop.\n");
 
-                await Terminal.Out.Live(currentMetrics.RenderDashboard())
+                await terminal.Out.Live(currentMetrics.RenderDashboard())
                     .StartAsync(async ctx =>
                     {
                         while (!ct.IsCancellationRequested && !runtime.IsRemotelyKilled)
@@ -147,31 +146,31 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
                         }
                     });
 
-                Terminal.Error.MarkupLine("\n[bold red]Shutdown requested.[/]");
+                terminal.Error.MarkupLine("\n[bold red]Shutdown requested.[/]");
                 
                 shutdownConfirmed = true; 
                 
                 if (runtime.IsRemotelyKilled)
                 {
-                    Terminal.Error.MarkupLine("\n[bold red]Remote shutdown command received.[/]");
+                    terminal.Error.MarkupLine("\n[bold red]Remote shutdown command received.[/]");
                     shutdownConfirmed = true; 
                 }
                 
                 else if (!Console.IsInputRedirected)
                 {
-                    shutdownConfirmed = await Terminal.Error.ConfirmAsync(
+                    shutdownConfirmed = await terminal.Error.ConfirmAsync(
                         "Are you sure you want to stop the server? Unsaved cached data will be lost.", 
                         defaultValue: false);
                 }
 
                 if (!shutdownConfirmed)
                 {
-                    Terminal.Error.MarkupLine("[grey]Resuming dashboard...[/]");
+                    terminal.Error.MarkupLine("[grey]Resuming dashboard...[/]");
                     await Task.Delay(800);
                 }
             }
 
-            Terminal.Error.MarkupLine("[grey]Stopping background services...[/]");
+            terminal.Error.MarkupLine("[grey]Stopping background services...[/]");
             await serverCancellation.CancelAsync();
 
             try
@@ -182,7 +181,7 @@ public sealed class ServerStartCommand : AsyncCommand<ServerStartSettings>
             {
             }
 
-            Terminal.Out.MarkupLine("[bold green]Server stopped safely.[/]");
+            terminal.Out.MarkupLine("[bold green]Server stopped safely.[/]");
             return 0;
         }
         finally

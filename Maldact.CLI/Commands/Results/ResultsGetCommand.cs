@@ -17,7 +17,8 @@ public sealed class ResultsGetSettings : ConnectionSettings
 }
 
 /// <summary>The <c>results get</c> command: prints results by ID.</summary>
-public sealed class ResultsGetCommand : BaseResultsCommand<ResultsGetSettings>
+public sealed class ResultsGetCommand(ITerminal terminal, IConnectionResolver connectionResolver)
+    : BaseResultsCommand<ResultsGetSettings>(terminal, connectionResolver)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsGetSettings settings) =>

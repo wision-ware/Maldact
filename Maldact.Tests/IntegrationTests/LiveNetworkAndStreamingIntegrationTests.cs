@@ -5,8 +5,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using FluentAssertions;
-using Maldact.CLI.Commands.Stream;
-using Maldact.CLI.Common;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Core.Config.ConfigDefinitions;
@@ -159,17 +157,10 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
             Buffer.BlockCopy(simulatedTelemetry, 0, rawBinaryBytes, 0, rawBinaryBytes.Length);
             
             using var mockMemoryPipe = new InfiniteMockStream(rawBinaryBytes);
-            StreamCommand.GetStandardInputStream = () => mockMemoryPipe;
+            UseStandardInput(mockMemoryPipe);
 
-            try
-            {
-                int streamResult = await App.RunAsync(new[] { "stream" }, streamCts.Token);
-                streamResult.Should().Be(0);
-            }
-            finally
-            {
-                StreamCommand.GetStandardInputStream = System.Console.OpenStandardInput;
-            }
+            int streamResult = await App.RunAsync(new[] { "stream" }, streamCts.Token);
+            streamResult.Should().Be(0);
 
             int resultsResult = await App.RunAsync(new[] { "results", "latest" });
             resultsResult.Should().Be(0);
