@@ -86,7 +86,6 @@ These are gaps in version 1.0.0, not intended behavior.
 
 **Training**
 
-- A `resampling` step makes training fail or misaligns the labels, because the processed manifest keeps the original sample rate. Resample recordings before you import them.
 - `batchesPerEpoch` must be set, and `consolidationAlgorithms` must not be `none`. Otherwise, training fails, in the second case only after the model has been trained.
 - Tree ensembles need at least two classes. Windows without an event are labeled as the first class, and `randomSeed` does not reach the tree trainer.
 - The CNN `stride` is required but has no effect.

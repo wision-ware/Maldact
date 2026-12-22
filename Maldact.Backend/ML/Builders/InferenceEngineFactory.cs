@@ -5,6 +5,7 @@ using Maldact.Backend.ML.ModelParameters;
 using Maldact.Backend.ML.Modules;
 using Maldact.Backend.ML.Packaging;
 using Maldact.Backend.Preprocessing.Pipelines;
+using Maldact.Common.Configuration.Extensions;
 using Maldact.Core.Config.ConfigDefinitions;
 using Maldact.Core.ML.Consolidation;
 using Maldact.Core.ML.Inference;
@@ -31,7 +32,8 @@ public class InferenceEngineFactory : IInferenceEngineFactory
     /// <summary>Reads the artifact and, for tree ensembles, loads the model.</summary>
     /// <param name="artifact">The artifact to serve.</param>
     /// <exception cref="ArgumentException">
-    /// The artifact has no model specification or preprocessing contract.
+    /// The artifact has no model specification or preprocessing contract, or the contract misses normalization
+    /// values.
     /// </exception>
     /// <exception cref="InvalidOperationException">
     /// The artifact's parameters do not belong to its algorithm.
@@ -42,6 +44,14 @@ public class InferenceEngineFactory : IInferenceEngineFactory
         
         var spec = _artifact.Specification ?? throw new ArgumentException("Artifact is missing the Model Specification.", nameof(artifact));
         var contract = _artifact.Contract ?? throw new ArgumentException("Artifact is missing the Data Contract.", nameof(artifact));
+
+        // artifacts of version 1.0.0 can lack them, and their models were trained on inconsistently scaled data
+        if (contract.NeedsStatistics())
+        {
+            throw new ArgumentException(
+                "The model does not contain the values its data was normalized with. " +
+                "Run 'dataset process' and 'model train' again.", nameof(artifact));
+        }
         
         _torchDevice = cuda.is_available() ? CUDA : CPU;
 
