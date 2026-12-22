@@ -1,8 +1,7 @@
-using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
-using Maldact.Core.Config.ConfigDefinitions;
-using Spectre.Console;
 using Spectre.Console.Cli;
+using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
@@ -12,8 +11,8 @@ public sealed class ConfigSetServerConfigurationSettings : SetSettings;
 /// <summary>
 /// The <c>config set server-configuration</c> command: registers a server configuration for later commands.
 /// </summary>
-public sealed class ConfigSetServerConfigurationCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
-    : BaseConfigSetCommand<ConfigSetServerConfigurationSettings, ServerConfiguration>(terminal, configurationIndexManager)
+public sealed class ConfigSetServerConfigurationCommand(ConfigView view, IConfigurationIndexManager configurationIndexManager)
+    : BaseConfigSetCommand<ConfigSetServerConfigurationSettings, ServerConfiguration>(view, configurationIndexManager)
 {
     /// <inheritdoc />
     protected override string SubsystemLabel => "Server Configuration";

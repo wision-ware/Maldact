@@ -1,8 +1,7 @@
-using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
-using Maldact.Core.Config.ConfigDefinitions;
-using Spectre.Console;
 using Spectre.Console.Cli;
+using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
@@ -12,8 +11,8 @@ public sealed class ConfigSetTrainingConfigurationSettings : SetSettings;
 /// <summary>
 /// The <c>config set training-configuration</c> command: registers a training configuration for later commands.
 /// </summary>
-public sealed class ConfigSetTrainingConfigurationCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
-    : BaseConfigSetCommand<ConfigSetTrainingConfigurationSettings, TrainingConfiguration>(terminal, configurationIndexManager)
+public sealed class ConfigSetTrainingConfigurationCommand(ConfigView view, IConfigurationIndexManager configurationIndexManager)
+    : BaseConfigSetCommand<ConfigSetTrainingConfigurationSettings, TrainingConfiguration>(view, configurationIndexManager)
 {
     /// <inheritdoc />
     protected override string SubsystemLabel => "Training Configuration";

@@ -82,7 +82,17 @@ public sealed class ServerRuntime
         
         _controlTcpListener.Start();
         
-        var managerTask = _streamingManager.StartAsync(_runtimeCts.Token);
+        Task managerTask;
+        try
+        {
+            managerTask = _streamingManager.StartAsync(_runtimeCts.Token);
+        }
+        catch
+        {
+            _controlTcpListener.Stop();
+            throw;
+        }
+
         var telemetryTask = RunTelemetryLoopAsync(_runtimeCts.Token, progress);
         
         try

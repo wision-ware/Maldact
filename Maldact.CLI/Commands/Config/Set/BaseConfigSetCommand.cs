@@ -1,7 +1,7 @@
-using Maldact.CLI.Common;
-using Maldact.Client.Indexing;
-using Spectre.Console;
+using Maldact.CLI.Errors;
 using Spectre.Console.Cli;
+using Maldact.CLI.Rendering;
+using Maldact.Client.Indexing;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
@@ -11,7 +11,7 @@ namespace Maldact.CLI.Commands.Config.Set;
 /// </summary>
 /// <typeparam name="TSettings">The command's arguments.</typeparam>
 /// <typeparam name="TConfig">The type of configuration the file must contain.</typeparam>
-public abstract class BaseConfigSetCommand<TSettings, TConfig>(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+public abstract class BaseConfigSetCommand<TSettings, TConfig>(ConfigView view, IConfigurationIndexManager configurationIndexManager)
     : AsyncCommand<TSettings> 
     where TSettings : SetSettings 
     where TConfig : class, new()
@@ -32,8 +32,7 @@ public abstract class BaseConfigSetCommand<TSettings, TConfig>(ITerminal termina
 
         if (resolvedPath != null && !configurationIndexManager.Verify<TConfig>(resolvedPath))
         {
-            terminal.Error.MarkupLine($"[bold red]Error:[/] The provided path for [yellow]{SubsystemLabel}[/] does not contain a valid schema format.");
-            return Task.FromResult(1);
+            throw new CliException("Error", $"The provided path for {SubsystemLabel} does not contain a valid schema format.");
         }
 
         var currentIndex = configurationIndexManager.GetCurrentState() 
@@ -42,8 +41,7 @@ public abstract class BaseConfigSetCommand<TSettings, TConfig>(ITerminal termina
         var updatedIndex = ApplyMutation(currentIndex, resolvedPath);
         configurationIndexManager.SetNewState(updatedIndex);
 
-        string actionMessage = resolvedPath == null ? "cleared from" : "assigned within";
-        terminal.Out.MarkupLine($"[bold green]✔[/] [white]{SubsystemLabel}[/] destination route has been successfully {actionMessage} the configuration index.");
+        view.ShowUpdated(SubsystemLabel, cleared: resolvedPath == null);
         
         return Task.FromResult(0);
     }

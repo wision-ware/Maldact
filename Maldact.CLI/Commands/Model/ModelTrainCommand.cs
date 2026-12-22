@@ -1,11 +1,12 @@
 using System.Text.Json;
-using Spectre.Console;
 using Spectre.Console.Cli;
 using Maldact.Backend.ML.Builders;
 using Maldact.Backend.ML.Consolidation.Tuning;
 using Maldact.Backend.ML.Packaging;
 using Maldact.Backend.ML.Training.Data;
 using Maldact.CLI.Common;
+using Maldact.CLI.Errors;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Common.Configuration.Extensions;
 using Maldact.Common.Configuration.JsonConfiguration;
@@ -45,7 +46,7 @@ public sealed class ModelTrainSettings : GlobalCommandSettings
 /// The <c>model train</c> command: trains a model, tunes a consolidator for it, and saves both as a deployment
 /// artifact.
 /// </summary>
-public sealed class ModelTrainCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+public sealed class ModelTrainCommand(TrainingView view, IConfigurationIndexManager configurationIndexManager)
     : AsyncCommand<ModelTrainSettings>
 {
     /// <inheritdoc />
@@ -53,96 +54,38 @@ public sealed class ModelTrainCommand(ITerminal terminal, IConfigurationIndexMan
     {
         if (string.IsNullOrEmpty(settings.Dataset))
         {
-            terminal.Error.MarkupLine("[bold red]Argument error:[/] Dataset directory path not provided.");
-            return 1;
+            throw new CliException("Argument error", "Dataset directory path not provided.");
         }
         if (string.IsNullOrEmpty(settings.Output))
         {
-            terminal.Error.MarkupLine("[bold red]Argument error:[/] Output zip path not provided.");
-            return 1;
+            throw new CliException("Argument error", "Output zip path not provided.");
         }
         
-        terminal.Error.Write(new Rule("[grey]Maldact Model Pipeline[/]").LeftJustified());
+        view.ShowHeader();
 
         PipelineState data;
         try
         {
-            data = await terminal.Error.Status()
-                .Spinner(Spinner.Known.Dots)
-                .SpinnerStyle(Style.Parse("green"))
-                .StartAsync("Initializing pipeline configurations...", async ctx =>
-                {
-                    var trainingConfigProvider = settings.TrainingConfigurationPath is null
-                        ? configurationIndexManager.GetTrainingConfigurationProvider() ??
-                          throw new InvalidDataException(
-                              "Active Training Configuration is missing from index registry.")
-                        : new JsonConfigurationProvider<TrainingConfiguration>(settings.TrainingConfigurationPath);
-
-                    var modelSpecificationProvider = settings.ModelSpecificationPath is null
-                        ? configurationIndexManager.GetModelSpecificationProvider() ??
-                          throw new InvalidDataException(
-                              "Active Model Specification is missing from index registry.")
-                        : new JsonConfigurationProvider<ModelSpecification>(settings.ModelSpecificationPath);
-                    
-                    var trainingConfiguration = trainingConfigProvider.Config;
-                    var modelSpecification = modelSpecificationProvider.Config;
-                    var seed = trainingConfiguration.RandomSeed;
-
-                    ctx.Status($"Loading dataset manifest from [white]{settings.Dataset}[/]...");
-                    var rawLoader = await ManifestDataset.LoadAsync(settings.Dataset, seed);
-
-                    ctx.Status("Setting up data loader...");
-                    var formattedLoader = rawLoader.AddFormatting(modelSpecification, trainingConfiguration, seed);
-
-                    return new PipelineState(rawLoader, formattedLoader, trainingConfiguration, modelSpecification);
-                });
+            data = await view.ShowPreparationAsync(settings.Dataset, progress => PrepareAsync(settings, progress));
         }
         catch (Exception e)
         {
-            terminal.Error.MarkupLine($"[bold red]Configuration Error:[/] {e.Message}");
-            return 1;
+            throw new CliException("Configuration Error", e.Message);
         }
 
         var metricsPayload = new MetricsExportPayload();
-        var logLock = new object();
 
-        terminal.Out.MarkupLine("[bold green]✔[/] Core training pipeline workspace initialized.");
-        terminal.Error.MarkupLine("\n[grey]Starting Model Optimization...[/]");
+        view.ShowPrepared();
         
         var trainingLoop = data.TrainingConfiguration.BuildLoop(data.ModelSpecification);
-        IModelParameters? modelParams = null;
 
-        await terminal.Error.Progress()
-            .AutoClear(false)
-            .Columns(
-                new TaskDescriptionColumn { Alignment = Justify.Left },
-                new ProgressBarColumn(),
-                new PercentageColumn(),
-                new ElapsedTimeColumn(),
-                new SpinnerColumn()
-            )
-            .StartAsync(async ctx =>
+        var modelParams = await view.ShowTrainingAsync(
+            data.TrainingConfiguration.MaxEpochs ?? int.MaxValue,
+            progress => trainingLoop.RunAsync(data.FormattedLoader, new SynchronousProgress<EpochMetrics>(metrics =>
             {
-                int maxEpochs = data.TrainingConfiguration.MaxEpochs ?? int.MaxValue;
-                var progressTask = ctx.AddTask("[green]Allocating engine execution context...[/]", maxValue: maxEpochs);
-
-                var progressReporter = new Progress<EpochMetrics>(metrics =>
-                {
-                    lock (logLock) { metricsPayload.TrainingMetrics.Add(metrics); }
-                    
-                    progressTask.Value = metrics.Epoch;
-                    progressTask.Description = 
-                        $"[green]Training[/] | " +
-                        $"Epoch: [bold]{metrics.Epoch}/{metrics.MaxEpochs}[/] | " +
-                        $"TrainLoss: [white]{metrics.TrainLoss:F4}[/] | " +
-                        $"ValLoss: [white]{metrics.ValLoss:F4}[/] | " +
-                        $"Patience: {metrics.PatienceElapsed}/{metrics.MaxPatience}";
-                });
-
-                modelParams = await trainingLoop.RunAsync(data.FormattedLoader, progressReporter);
-                progressTask.Description = "[bold green]✔ Model parameters converged[/]";
-                progressTask.StopTask();
-            });
+                metricsPayload.TrainingMetrics.Add(metrics);
+                progress.Report(metrics);
+            })));
         
         if (modelParams == null) throw new InvalidDataException("Training process unexpectedly yielded no parameters.");
         
@@ -151,63 +94,29 @@ public sealed class ModelTrainCommand(ITerminal terminal, IConfigurationIndexMan
         var consolidatorOptimizer = data.TrainingConfiguration.GetOptimizer(frameRate, data.RawLoader.Classes);
         var tuningLoop = new ConsolidatorTuningLoop(rawInference, data.TrainingConfiguration.MaxTuningCycles);
         
-        ConsolidatorConfiguration? consolidatorConfiguration = null;
-        
-        await terminal.Error.Progress()
-            .AutoClear(false)
-            .Columns(
-                new TaskDescriptionColumn { Alignment = Justify.Left },
-                new ProgressBarColumn(),
-                new PercentageColumn(),
-                new ElapsedTimeColumn(),
-                new SpinnerColumn()
-            )
-            .StartAsync(async ctx =>
+        var consolidatorConfiguration = await view.ShowTuningAsync(
+            data.TrainingConfiguration.MaxTuningCycles,
+            progress => tuningLoop.RunAsync(data.RawLoader, consolidatorOptimizer, new SynchronousProgress<TuningMetrics>(metrics =>
             {
-                int maxCycles = data.TrainingConfiguration.MaxTuningCycles;
-                var tuneTask = ctx.AddTask("[green]Preparing tuning loop...[/]", maxValue: maxCycles);
+                metricsPayload.TuningMetrics.Add(metrics);
+                progress.Report(metrics);
+            })));
 
-                var tuneReporter = new Progress<TuningMetrics>(metrics =>
-                {
-                    lock (logLock) { metricsPayload.TuningMetrics.Add(metrics); }
-                    
-                    tuneTask.Value = metrics.CurrentIteration;
-                    tuneTask.Description = 
-                        $"[green]Tuning[/] | " +
-                        $"Step: [white]{metrics.CurrentIteration}/{metrics.MaxIterations}[/] | " +
-                        $"Latest F1: [white]{metrics.LatestScore:P2}[/] | " +
-                        $"Best: [white]{metrics.BestAlgorithm}[/] ({metrics.BestScore:P2})";
-                });
-
-                consolidatorConfiguration = await tuningLoop.RunAsync(data.RawLoader, consolidatorOptimizer, tuneReporter);
-                tuneTask.Description = $"[bold green]✔ Tuning phase complete. Algorithm: {consolidatorConfiguration.GetType().Name.Replace("Configuration", "")}[/]";
-                tuneTask.StopTask();
-            });
-        
-        if (consolidatorConfiguration == null)
+        await view.ShowSavingAsync(settings.Output, async progress =>
         {
-            terminal.Error.MarkupLine("[bold red]Tuning Error: Consolidator tuning terminated without finalized parameters.[/]");
-            return 1;
-        }
-
-        await terminal.Error.Status()
-            .Spinner(Spinner.Known.BouncingBar)
-            .SpinnerStyle(Style.Parse("blue"))
-            .StartAsync("Assembling compressed deployment artifact...", async ctx =>
+            var deploymentArtifact = new DeploymentArtifact
             {
-                var deploymentArtifact = new DeploymentArtifact
-                {
-                    ConsolidatorConfiguration = consolidatorConfiguration,
-                    Parameters = modelParams,
-                    Contract = data.RawLoader.Preprocessing ?? throw new InvalidOperationException("The pipeline environment lacks a valid preprocessing data contract reference."),
-                    Specification = data.ModelSpecification
-                };
-                
-                ctx.Status($"Writing deployment archive to target: [yellow]{settings.Output}[/]...");
-                await ArtifactManager.CreateDeploymentZipAsync(deploymentArtifact, settings.Output);
-            });
+                ConsolidatorConfiguration = consolidatorConfiguration,
+                Parameters = modelParams,
+                Contract = data.RawLoader.Preprocessing ?? throw new InvalidOperationException("The pipeline environment lacks a valid preprocessing data contract reference."),
+                Specification = data.ModelSpecification
+            };
+            
+            progress.Report(SavingStep.WritingArtifact);
+            await ArtifactManager.CreateDeploymentZipAsync(deploymentArtifact, settings.Output);
+        });
 
-        terminal.Out.MarkupLine($"\n[bold green]✔ Training Sequence Finalized![/] Deployment artifact saved successfully to: [white]{settings.Output}[/]");
+        view.ShowCompleted(settings.Output);
         
         if (!string.IsNullOrWhiteSpace(settings.MetricsLogPath))
         {
@@ -218,9 +127,37 @@ public sealed class ModelTrainCommand(ITerminal terminal, IConfigurationIndexMan
             };
             string jsonOutput = JsonSerializer.Serialize(metricsPayload, jsonOptions);
             await File.WriteAllTextAsync(settings.MetricsLogPath, jsonOutput, ct);
-            terminal.Out.MarkupLine($"[grey]Metrics saved to: {settings.MetricsLogPath}[/]");
+            view.ShowMetricsSaved(settings.MetricsLogPath);
         }
         return 0;
+    }
+
+    /// <summary>Loads the configurations and the dataset.</summary>
+    private async Task<PipelineState> PrepareAsync(ModelTrainSettings settings, IProgress<PreparationStep> progress)
+    {
+        var trainingConfigProvider = settings.TrainingConfigurationPath is null
+            ? configurationIndexManager.GetTrainingConfigurationProvider() ??
+              throw new InvalidDataException(
+                  "Active Training Configuration is missing from index registry.")
+            : new JsonConfigurationProvider<TrainingConfiguration>(settings.TrainingConfigurationPath);
+
+        var modelSpecificationProvider = settings.ModelSpecificationPath is null
+            ? configurationIndexManager.GetModelSpecificationProvider() ??
+              throw new InvalidDataException(
+                  "Active Model Specification is missing from index registry.")
+            : new JsonConfigurationProvider<ModelSpecification>(settings.ModelSpecificationPath);
+        
+        var trainingConfiguration = trainingConfigProvider.Config;
+        var modelSpecification = modelSpecificationProvider.Config;
+        var seed = trainingConfiguration.RandomSeed;
+
+        progress.Report(PreparationStep.LoadingDataset);
+        var rawLoader = await ManifestDataset.LoadAsync(settings.Dataset, seed);
+
+        progress.Report(PreparationStep.CreatingDataLoader);
+        var formattedLoader = rawLoader.AddFormatting(modelSpecification, trainingConfiguration, seed);
+
+        return new PipelineState(rawLoader, formattedLoader, trainingConfiguration, modelSpecification);
     }
     
     private sealed record PipelineState(

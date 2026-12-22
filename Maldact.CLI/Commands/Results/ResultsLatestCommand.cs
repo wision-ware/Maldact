@@ -1,9 +1,9 @@
 using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
-using Maldact.Client.Networking.ServerCommands;
-using Spectre.Console;
 using Spectre.Console.Cli;
+using Maldact.Client.Networking.ServerCommands;
 
 namespace Maldact.CLI.Commands.Results;
 
@@ -14,8 +14,8 @@ public class ResultsLatestSettings : ConnectionSettings
 }
 
 /// <summary>The <c>results latest</c> command: prints the result with the latest start time.</summary>
-public sealed class ResultsLatestCommand(ITerminal terminal, IConnectionResolver connectionResolver)
-    : BaseResultsCommand<ResultsLatestSettings>(terminal, connectionResolver)
+public sealed class ResultsLatestCommand(ResultsView view, IConnectionResolver connectionResolver, IServerConnector connector)
+    : BaseResultsCommand<ResultsLatestSettings>(view, connectionResolver, connector)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsLatestSettings settings) =>
