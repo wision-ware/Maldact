@@ -1,3 +1,4 @@
+using Maldact.CLI.Common;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Client.Networking.ServerCommands;
@@ -12,7 +13,8 @@ namespace Maldact.CLI.Commands.Results;
 public sealed class ResultsQuerySettings : QuerySettings;
 
 /// <summary>The <c>results query</c> command: prints results selected by time and class.</summary>
-public sealed class ResultsQueryCommand : BaseResultsCommand<ResultsQuerySettings>
+public sealed class ResultsQueryCommand(ITerminal terminal, IConnectionResolver connectionResolver)
+    : BaseResultsCommand<ResultsQuerySettings>(terminal, connectionResolver)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsQuerySettings settings) =>

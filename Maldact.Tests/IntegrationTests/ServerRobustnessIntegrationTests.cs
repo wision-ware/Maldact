@@ -3,8 +3,6 @@ using System.Net.Sockets;
 using System.Text;
 using FluentAssertions;
 using Maldact.Backend.ML.Packaging;
-using Maldact.CLI.Commands.Server;
-using Maldact.CLI.Common;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Client.Networking.ServerCommands;
@@ -46,13 +44,13 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
         string serverConfigPath = WriteConfigFile("serverConfig.json", _sampleServerConfig);
         await App.RunAsync(new[] { "config", "set", "server-configuration", serverConfigPath });
 
-        ServerStartCommand.ArtifactOverride = new DeploymentArtifact
+        UseArtifact(new DeploymentArtifact
         {
             Specification = _sampleModelSpec,
             Contract = new PreprocessingContract(),
             Parameters = null!, 
             ConsolidatorConfiguration = null!
-        };
+        });
 
         using var serverCts = new CancellationTokenSource();
         
@@ -124,7 +122,6 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
             await serverCts.CancelAsync();
             await serverTask;
             
-            ServerStartCommand.ArtifactOverride = null;
             // ControlClient.ValidatorOverride = null;
             
             Terminal.Out = this.Out;
@@ -155,13 +152,13 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
         string serverConfigPath = WriteConfigFile("serverConfig.json", _sampleServerConfig);
         await App.RunAsync(new[] { "config", "set", "server-configuration", serverConfigPath });
 
-        ServerStartCommand.ArtifactOverride = new DeploymentArtifact
+        UseArtifact(new DeploymentArtifact
         {
             Specification = _sampleModelSpec,
             Contract = new PreprocessingContract(),
             Parameters = null!, 
             ConsolidatorConfiguration = null!
-        };
+        });
 
         using var serverCts = new CancellationTokenSource();
         
@@ -241,7 +238,6 @@ public sealed class ServerRobustnessIntegrationTests : IntegrationTestBase
             await serverCts.CancelAsync();
             await serverTask;
             
-            ServerStartCommand.ArtifactOverride = null;
             // ControlClient.ValidatorOverride = null;
         }
     }
