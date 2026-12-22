@@ -10,7 +10,7 @@ using Maldact.Client.Networking.ServerCommands;
 namespace Maldact.CLI.Commands.Results;
 
 /// <summary>Arguments of <c>results delete</c>.</summary>
-public sealed class ResultsDeleteSettings : GlobalCommandSettings
+public sealed class ResultsDeleteSettings : ConnectionSettings
 {
     /// <summary>IDs of the results to delete.</summary>
     [CommandArgument(0, "[result-ids]")]

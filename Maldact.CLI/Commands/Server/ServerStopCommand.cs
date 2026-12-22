@@ -9,7 +9,7 @@ using Maldact.Client.Networking.ServerCommands;
 namespace Maldact.CLI.Commands.Server;
 
 /// <summary>Arguments of <c>server stop</c>.</summary>
-public sealed class ServerStopSettings : GlobalCommandSettings
+public sealed class ServerStopSettings : ConnectionSettings
 {
 }
 
@@ -19,12 +19,8 @@ public sealed class ServerStopCommand : AsyncCommand<ServerStopSettings>
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ServerStopSettings settings, CancellationToken ct)
     {
-        var connection = GlobalConnectionStateIndexManager.GetCurrentState();
-        if (connection == null)
-        {
-            Terminal.Error.MarkupLine($"[bold red]Connection Error:[/] Active network connection path index is missing. Execute the [grey]connect[/] command first.\"");
-            return -1;
-        }
+        var connection = settings.GetRequiredConnection();
+        if (connection == null) return -1;
 
         Terminal.Error.MarkupLine("[grey]Connecting to server control channel...[/]");
 
