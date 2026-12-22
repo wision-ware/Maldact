@@ -1,3 +1,4 @@
+using System.Globalization;
 using Maldact.Core.ML;
 
 namespace Maldact.Core.Results;
@@ -21,6 +22,7 @@ public sealed record ResultEntry(
     /// <summary>Rough size of one entry in memory, used for the server's memory estimate.</summary>
     public const int EstimatedBytesAllocated = 96;
     
-    /// <inheritdoc />
-    public override string ToString() => $"[S{StartTime} - E{EndTime} | C{CentroidTime}] ID {Id} SCORE {Score} RESULT {Classification}";
+    /// <summary>Formats the event the same way in every culture, because clients and scripts read it.</summary>
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture,
+        $"[S{StartTime} - E{EndTime} | C{CentroidTime}] ID {Id} SCORE {Score} RESULT {Classification}");
 }

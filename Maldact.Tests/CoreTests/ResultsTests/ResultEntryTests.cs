@@ -31,4 +31,16 @@ public class ResultEntryTests
 
         entry.ToString().Should().Contain("TestFault").And.Contain(id);
     }
+
+    [Fact]
+    public void ToString_CultureWithDecimalComma_UsesDecimalPoints()
+    {
+        // arrange
+        using var culture = new CultureScope("cs-CZ");
+        var entry = new ResultEntry(
+            new ClassificationClass("Right"), new StreamTime("4019.5"), new StreamTime("10030"), new StreamTime("7020.25"), 0.95f, "id1");
+
+        // act and assert
+        entry.ToString().Should().Be("[S4019.5 ms - E10030 ms | C7020.25 ms] ID id1 SCORE 0.95 RESULT Right");
+    }
 }
