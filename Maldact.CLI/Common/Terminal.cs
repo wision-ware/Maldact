@@ -13,4 +13,11 @@ public static class Terminal
     {
         Out = new AnsiConsoleOutput(Console.Error)
     });
+
+    /// <summary>Writes a line to standard output exactly as given, for output that scripts read.</summary>
+    /// <remarks>
+    /// <see cref="Out"/> wraps text to the width of the terminal, which is a guess when the output is piped.
+    /// </remarks>
+    /// <param name="text">The text to write.</param>
+    public static void WriteRaw(string text) => Out.Profile.Out.Writer.WriteLine(text);
 }

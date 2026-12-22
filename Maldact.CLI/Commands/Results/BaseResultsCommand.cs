@@ -38,7 +38,7 @@ public abstract class BaseResultsCommand<TSettings> : AsyncCommand<TSettings> wh
                         return 0;
                     }
                     
-                    Terminal.Out.WriteLine(response.Payload);
+                    Terminal.WriteRaw(response.Payload);
                     return 0;
                 
                 case ResponseType.Error:
