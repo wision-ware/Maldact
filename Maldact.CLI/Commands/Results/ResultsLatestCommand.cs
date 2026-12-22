@@ -8,7 +8,7 @@ using Spectre.Console.Cli;
 namespace Maldact.CLI.Commands.Results;
 
 /// <summary>Arguments of <c>results latest</c>.</summary>
-public class ResultsLatestSettings : GlobalCommandSettings
+public class ResultsLatestSettings : ConnectionSettings
 {
     
 }

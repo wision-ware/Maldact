@@ -12,7 +12,7 @@ using SkiaSharp;
 namespace Maldact.CLI.Commands.Server;
 
 /// <summary>Arguments of <c>server status</c>.</summary>
-public sealed class ServerStatusSettings : GlobalCommandSettings
+public sealed class ServerStatusSettings : ConnectionSettings
 {
     /// <summary>File to write the metrics to, as JSON, instead of showing them.</summary>
     [CommandOption("-o|--output")]
@@ -28,12 +28,8 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
     {
         Terminal.Error.MarkupLine("[green]Querying server runtime diagnostics snapshot...[/]");
         
-        var connection = GlobalConnectionStateIndexManager.GetCurrentState();
-        if (connection == null) 
-        {
-            Terminal.Error.MarkupLine($"[bold red]Connection Error:[/] Active network connection path index is missing. Execute the [grey]connect[/] command first.\"");
-            return -1;
-        }
+        var connection = settings.GetRequiredConnection();
+        if (connection == null) return -1;
 
         await using var client = await MaldactClient.ConnectAsync(connection, ct);
         var response = await client.SendControlCommandAsync(new StatusServerCommand(), ct);

@@ -6,7 +6,7 @@ using Spectre.Console.Cli;
 namespace Maldact.CLI.Commands.Results;
 
 /// <summary>Shared options of the commands that select results by time and class.</summary>
-public class QuerySettings : GlobalCommandSettings
+public class QuerySettings : ConnectionSettings
 {
     /// <summary>Earliest start time of an event, inclusive.</summary>
     [CommandOption("-m|--min|--min-timestamp <minimumTime>")]

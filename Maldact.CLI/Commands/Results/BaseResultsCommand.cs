@@ -12,19 +12,15 @@ namespace Maldact.CLI.Commands.Results;
 /// Base class for the <c>results</c> commands: connects to the server, sends one request, and prints the response.
 /// </summary>
 /// <typeparam name="TSettings">The command's arguments.</typeparam>
-public abstract class BaseResultsCommand<TSettings> : AsyncCommand<TSettings> where TSettings : GlobalCommandSettings
+public abstract class BaseResultsCommand<TSettings> : AsyncCommand<TSettings> where TSettings : ConnectionSettings
 {
     /// <inheritdoc />
     protected sealed override async Task<int> ExecuteAsync(CommandContext context, TSettings settings, CancellationToken ct)
     {
         Terminal.Error.MarkupLine("[grey]Connecting to active server control channel...[/]");
         
-        var connection = GlobalConnectionStateIndexManager.GetCurrentState();
-        if (connection == null)
-        {
-            Terminal.Error.MarkupLine("[bold red]Connection Error:[/] No active connection found. Run the connect command first.");
-            return -1;
-        }
+        var connection = settings.GetRequiredConnection();
+        if (connection == null) return -1;
 
         try
         { 

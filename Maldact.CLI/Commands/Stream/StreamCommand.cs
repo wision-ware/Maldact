@@ -11,7 +11,7 @@ using Maldact.Core.Results;
 namespace Maldact.CLI.Commands.Stream;
 
 /// <summary>Arguments of <c>stream</c>.</summary>
-public sealed class StreamSettings : GlobalCommandSettings
+public sealed class StreamSettings : ConnectionSettings
 {
     /// <summary>
     /// Time of the first frame: a date and time, or an offset in milliseconds. Defaults to the current time.
@@ -35,13 +35,8 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, StreamSettings settings, CancellationToken ct)
     {
-        var state = GlobalConnectionStateIndexManager.GetCurrentState();
-        if (state == null) 
-        {
-            Terminal.Error.MarkupLine($"[bold red]Connection Error:[/] Active network connection path index is missing. " +
-                                      $"Execute the [grey]connect[/] command first.");
-            return -1;
-        }
+        var state = settings.GetRequiredConnection();
+        if (state == null) return -1;
 
         var t0 = settings.InitialTime != null 
             ? new StreamTime(settings.InitialTime) 

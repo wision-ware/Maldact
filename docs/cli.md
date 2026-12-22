@@ -81,7 +81,7 @@ ssh -L 5000:127.0.0.1:5000 -L 5001:127.0.0.1:5001 user@server
 
 ### server status
 
-Shows the metrics of the connected server: uptime, active streams, stored results, and estimated memory. `-o`, `--output <file>` saves them as JSON instead.
+Shows the metrics of the [connected](#connect-disconnect-status) server: uptime, active streams, stored results, and estimated memory. `-o`, `--output <file>` saves them as JSON instead.
 
 ### server stop
 
@@ -100,6 +100,23 @@ maldact disconnect
 `status` shows the registered configuration files, the saved connection, and the server's metrics if it can be reached.
 
 `disconnect` deletes the saved connection.
+
+### Connecting without a saved connection
+
+`status`, `server status`, `server stop`, `stream`, and all `results` commands can take the connection as options instead. They then neither read nor change the saved one, so scripts and parallel jobs don't affect each other.
+
+| Option | Description |
+| --- | --- |
+| `--host <host>` | Host name or IP address of the server. |
+| `--port <port>` | The server's control port. Defaults to 5000. |
+| `--key <key>` | Access key. |
+
+```bash
+maldact stream -f recording.bin --host 127.0.0.1 --port 5000 --key my-access-key
+maldact results query --host 127.0.0.1 --port 5000 --key my-access-key
+```
+
+`--host` and `--key` must be given together. Other users of the machine may be able to see the key in the process list while a command runs.
 
 ## stream
 
@@ -127,7 +144,7 @@ Each key can have one active stream. Starting a new one discards the results of 
 
 ## results
 
-These commands use the results of the key that you are connected with.
+These commands use the results of the key that you are connected with, or of the one given by [`--key`](#connecting-without-a-saved-connection).
 
 ```bash
 maldact results latest                 # event with the latest start time
