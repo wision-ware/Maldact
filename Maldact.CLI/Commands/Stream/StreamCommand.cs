@@ -25,33 +25,31 @@ public sealed class StreamSettings : ConnectionSettings
 }
 
 /// <summary>The <c>stream</c> command: sends raw 32-bit floats from a file or standard input to the server.</summary>
-public sealed class StreamCommand : AsyncCommand<StreamSettings>
+public sealed class StreamCommand(
+    ITerminal terminal,
+    IConnectionResolver connectionResolver,
+    IStreamInputSource inputSource) : AsyncCommand<StreamSettings>
 {
-    /// <summary>Opens standard input. Replaced in tests.</summary>
-    internal static Func<System.IO.Stream> GetStandardInputStream { get; set; } = Console.OpenStandardInput;
-    
     private const int TargetBufferBytes = 64 * 1024; 
     
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, StreamSettings settings, CancellationToken ct)
     {
-        var state = settings.GetRequiredConnection();
+        var state = connectionResolver.GetRequiredConnection(settings);
         if (state == null) return -1;
 
         var t0 = settings.InitialTime != null 
             ? new StreamTime(settings.InitialTime) 
             : new StreamTime(DateTime.UtcNow);
             
-        Terminal.Error.MarkupLine("[grey]Establishing secure streaming channel...[/]");
+        terminal.Error.MarkupLine("[grey]Establishing secure streaming channel...[/]");
         await using var client = await MaldactClient.ConnectAsync(state, ct);
         await client.ConnectStreamChannelAsync(t0, ct);
 
-        await using var stdin = settings.FilePath != null 
-            ? File.OpenRead(settings.FilePath) 
-            : GetStandardInputStream();
+        await using var stdin = inputSource.Open(settings.FilePath);
             
         string sourceName = settings.FilePath != null ? $"file '{settings.FilePath}'" : "stdin";
-        Terminal.Error.MarkupLine($"[green]Ingesting raw binary stream from {sourceName}...[/]");
+        terminal.Error.MarkupLine($"[green]Ingesting raw binary stream from {sourceName}...[/]");
 
         byte[] byteBuffer = new byte[TargetBufferBytes];
         float[] floatBuffer = new float[TargetBufferBytes/sizeof(float)];
@@ -71,11 +69,11 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
                     {
                         if (totalBytesIngested == 0 && bytesRead == 0)
                         {
-                            Terminal.Error.MarkupLine("\n[bold red]✖ FATAL: Stream disconnected instantly with 0 bytes read.[/]");
-                            Terminal.Error.MarkupLine("[bold yellow]Diagnostic Hint:[/] If you are piping binary data via Windows PowerShell (using '<' or '|'), the shell is likely corrupting or blocking the stream by interpreting it as text.");
-                            Terminal.Error.MarkupLine("To fix this, either:");
-                            Terminal.Error.MarkupLine("  1. Use the explicit file argument: [grey]maldact stream -f ./data.bin[/]");
-                            Terminal.Error.MarkupLine("  2. Run the pipeline in a raw Bash/Unix environment.");
+                            terminal.Error.MarkupLine("\n[bold red]✖ FATAL: Stream disconnected instantly with 0 bytes read.[/]");
+                            terminal.Error.MarkupLine("[bold yellow]Diagnostic Hint:[/] If you are piping binary data via Windows PowerShell (using '<' or '|'), the shell is likely corrupting or blocking the stream by interpreting it as text.");
+                            terminal.Error.MarkupLine("To fix this, either:");
+                            terminal.Error.MarkupLine("  1. Use the explicit file argument: [grey]maldact stream -f ./data.bin[/]");
+                            terminal.Error.MarkupLine("  2. Run the pipeline in a raw Bash/Unix environment.");
                             return -1;
                         }
                         
@@ -88,7 +86,7 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
                             await client.SendDataAsync(finalBuffer, ct);
                         }
                         
-                        Terminal.Error.MarkupLine($"\n[yellow]Stream source disconnected. Total bytes ingested:[/] [white]{totalBytesIngested}[/]");
+                        terminal.Error.MarkupLine($"\n[yellow]Stream source disconnected. Total bytes ingested:[/] [white]{totalBytesIngested}[/]");
                         await Task.Delay(500, CancellationToken.None);
                         return 0; 
                     }
@@ -103,13 +101,13 @@ public sealed class StreamCommand : AsyncCommand<StreamSettings>
         }
         catch (OperationCanceledException)
         {
-            Terminal.Error.MarkupLine("\n[yellow]Streaming operation cancelled.[/]");
+            terminal.Error.MarkupLine("\n[yellow]Streaming operation cancelled.[/]");
             return 0;
         }
         catch (Exception ex)
         {
-            Terminal.Error.MarkupLine("[bold red]Unexpected Error during streaming[/]");
-            Terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
+            terminal.Error.MarkupLine("[bold red]Unexpected Error during streaming[/]");
+            terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
             return 1;
         }
 

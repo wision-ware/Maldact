@@ -21,14 +21,15 @@ public sealed class ServerStatusSettings : ConnectionSettings
 }
 
 /// <summary>The <c>server status</c> command: shows or saves the connected server's metrics.</summary>
-public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
+public sealed class ServerStatusCommand(ITerminal terminal, IConnectionResolver connectionResolver)
+    : AsyncCommand<ServerStatusSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ServerStatusSettings settings, CancellationToken ct)
     {
-        Terminal.Error.MarkupLine("[green]Querying server runtime diagnostics snapshot...[/]");
+        terminal.Error.MarkupLine("[green]Querying server runtime diagnostics snapshot...[/]");
         
-        var connection = settings.GetRequiredConnection();
+        var connection = connectionResolver.GetRequiredConnection(settings);
         if (connection == null) return -1;
 
         await using var client = await MaldactClient.ConnectAsync(connection, ct);
@@ -51,23 +52,23 @@ public sealed class ServerStatusCommand : AsyncCommand<ServerStatusSettings>
                 byte[] optimizedBytes = DiagnosticMetricsSerializer.SerializeToUtf8Bytes(metrics);
                 await File.WriteAllBytesAsync(settings.OutputJson!, optimizedBytes);
                 
-                Terminal.Out.MarkupLine($"[bold green]✔ Diagnostics snapshot exported successfully to:[/] [white]{settings.OutputJson}[/]");
+                terminal.Out.MarkupLine($"[bold green]✔ Diagnostics snapshot exported successfully to:[/] [white]{settings.OutputJson}[/]");
                 return 0;
             }
 
-            Terminal.Out.Write(metrics.RenderDashboard());
+            terminal.Out.Write(metrics.RenderDashboard());
             return 0;
         }
         catch (JsonException ex)
         {
-            Terminal.Error.MarkupLine("[bold red]Payload Error:[/] Received unparseable or corrupted payload from the server.");
-            Terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
+            terminal.Error.MarkupLine("[bold red]Payload Error:[/] Received unparseable or corrupted payload from the server.");
+            terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
             return 1;
         }
         catch (Exception ex)
         {
-            Terminal.Error.MarkupLine("[bold red]Unexpected Error[/]");
-            Terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
+            terminal.Error.MarkupLine("[bold red]Unexpected Error[/]");
+            terminal.Error.MarkupLine($"[red]Error details:[/] {ex.Message}");
             return 1;
         }
     }

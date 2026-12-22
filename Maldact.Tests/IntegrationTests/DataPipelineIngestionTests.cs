@@ -2,8 +2,6 @@ using System.IO.Compression;
 using System.Text.Json;
 using FluentAssertions;
 using Maldact.Backend.ML.Training.Data;
-using Maldact.CLI.Commands.Stream;
-using Maldact.CLI.Common;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Core.Config.ConfigDefinitions;
@@ -211,7 +209,7 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             // ControlClient.ValidatorOverride = (sender, cert, chain, errors) => true;
             
             using var simulatedStdin = new MemoryStream(dummyTrainBytes);
-            StreamCommand.GetStandardInputStream = () => simulatedStdin;
+            UseStandardInput(simulatedStdin);
 
             int streamExitCode = await App.RunAsync(new[] { "stream" });
             streamExitCode.Should().Be(0, "the streaming client must cleanly ingest the MemoryStream and disconnect");
@@ -253,7 +251,6 @@ public sealed class DataPipelineIntegrationTests : IntegrationTestBase
             await serverTask;
             
             // ControlClient.ValidatorOverride = null;
-            StreamCommand.GetStandardInputStream = Console.OpenStandardInput; 
             Terminal.Out = this.Out;
             Terminal.Error = this.Error;
             Spectre.Console.AnsiConsole.Console = this.Out;

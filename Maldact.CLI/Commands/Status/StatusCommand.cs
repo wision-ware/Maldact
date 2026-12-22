@@ -21,16 +21,19 @@ public sealed class StatusSettings : ConnectionSettings
 /// The <c>status</c> command: shows the registered configuration files, the connection, and the server's
 /// metrics if it can be reached.
 /// </summary>
-public sealed class StatusCommand : AsyncCommand<StatusSettings>
+public sealed class StatusCommand(
+    ITerminal terminal,
+    IConfigurationIndexManager configurationIndexManager,
+    IConnectionResolver connectionResolver) : AsyncCommand<StatusSettings>
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(4);
 
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, StatusSettings settings, CancellationToken ct)
     {
-        if (!settings.TryGetConnection(out var connectionIndex)) return -1;
+        if (!connectionResolver.TryGetConnection(settings, out var connectionIndex)) return -1;
 
-        var configIndex = GlobalConfigurationIndexManager.GetCurrentState();
+        var configIndex = configurationIndexManager.GetCurrentState();
 
         var masterLayoutGrid = new Grid().AddColumns(2).Expand();
 
@@ -101,18 +104,18 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
         mainContainer.HideHeaders();
         mainContainer.AddRow(masterLayoutGrid);
 
-        Terminal.Out.Write(mainContainer);
+        terminal.Out.Write(mainContainer);
 
         if (remoteTelemetryWidget != null)
         {
-            Terminal.Out.WriteLine();
-            Terminal.Out.Write(remoteTelemetryWidget);
+            terminal.Out.WriteLine();
+            terminal.Out.Write(remoteTelemetryWidget);
         }
 
         return 0;
     }
 
-    private static void AddAssetDiagnosticRow<TConfig>(Table table, string label, string? path) where TConfig : class, new()
+    private void AddAssetDiagnosticRow<TConfig>(Table table, string label, string? path) where TConfig : class, new()
     {
         if (string.IsNullOrWhiteSpace(path))
         {
@@ -126,7 +129,7 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
             return;
         }
 
-        bool isValid = GlobalConfigurationIndexManager.Verify<TConfig>(path);
+        bool isValid = configurationIndexManager.Verify<TConfig>(path);
         string integrityMarker = isValid ? "[bold green]OK[/]" : "[bold red]CORRUPT[/]";
 
         table.AddRow($"[grey]{label}:[/]", $"{integrityMarker} [grey]({Path.GetFileName(path)})[/]");
