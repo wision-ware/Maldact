@@ -13,12 +13,12 @@ using Spectre.Console.Rendering;
 namespace Maldact.CLI.Commands.Status;
 
 /// <summary>Arguments of <c>status</c>.</summary>
-public sealed class StatusSettings : GlobalCommandSettings
+public sealed class StatusSettings : ConnectionSettings
 {
 }
 
 /// <summary>
-/// The <c>status</c> command: shows the registered configuration files, the saved connection, and the server's
+/// The <c>status</c> command: shows the registered configuration files, the connection, and the server's
 /// metrics if it can be reached.
 /// </summary>
 public sealed class StatusCommand : AsyncCommand<StatusSettings>
@@ -28,8 +28,9 @@ public sealed class StatusCommand : AsyncCommand<StatusSettings>
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, StatusSettings settings, CancellationToken ct)
     {
+        if (!settings.TryGetConnection(out var connectionIndex)) return -1;
+
         var configIndex = GlobalConfigurationIndexManager.GetCurrentState();
-        var connectionIndex = GlobalConnectionStateIndexManager.GetCurrentState();
 
         var masterLayoutGrid = new Grid().AddColumns(2).Expand();
 

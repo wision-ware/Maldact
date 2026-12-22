@@ -70,7 +70,7 @@ maldact stream -f recording.bin
 maldact results query
 ```
 
-In scripts and CI, pass the files with `--contract`, `--model-spec`, `--train-config`, and `--config` instead of registering them, because the registration is shared by all processes of a user.
+In scripts and CI, pass the files with `--contract`, `--model-spec`, `--train-config`, and `--config` instead of registering them, because the registration is shared by all processes of a user. For the same reason, pass `--host`, `--port`, and `--key` to the client commands instead of running `connect`.
 
 ## Documentation
 

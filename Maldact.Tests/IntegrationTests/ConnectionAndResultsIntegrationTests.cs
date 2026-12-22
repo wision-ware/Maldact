@@ -39,4 +39,26 @@ public sealed class ConnectionAndResultsIntegrationTests : IntegrationTestBase
         // Assert
         exitCode.Should().Be(-1);
     }
+
+    [Theory]
+    [InlineData("--host", "127.0.0.1")]
+    [InlineData("--key", "direct-token")]
+    [InlineData("--port", "5000")]
+    public async Task ClientCommand_WithIncompleteDirectConnection_FailsInsteadOfUsingSavedConnection(string option, string value)
+    {
+        // Arrange - The saved connection must not fill in the missing options
+        GlobalConnectionStateIndexManager.SetNewState(new ConnectionStateIndex
+        {
+            Host = "127.0.0.1",
+            Port = 5000,
+            AuthToken = new AuthToken("saved-token")
+        });
+
+        // Act
+        int exitCode = await App.RunAsync(new[] { "results", "latest", option, value });
+
+        // Assert
+        exitCode.Should().Be(-1);
+        Error.Output.Should().Contain("needs both --host and --key");
+    }
 }

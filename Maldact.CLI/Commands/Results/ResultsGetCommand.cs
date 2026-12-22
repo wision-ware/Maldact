@@ -9,7 +9,7 @@ using Maldact.Client.Networking.ServerCommands;
 namespace Maldact.CLI.Commands.Results;
 
 /// <summary>Arguments of <c>results get</c>.</summary>
-public sealed class ResultsGetSettings : GlobalCommandSettings
+public sealed class ResultsGetSettings : ConnectionSettings
 {
     /// <summary>IDs of the results to print.</summary>
     [CommandArgument(0, "[result-ids]")]

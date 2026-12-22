@@ -244,4 +244,61 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
             testServerListener.Stop();
         }
     }
+
+    [Theory]
+    [InlineData("status")]
+    [InlineData("server", "status")]
+    [InlineData("server", "stop")]
+    [InlineData("stream", "-t", "0")]
+    [InlineData("results", "latest")]
+    [InlineData("results", "get", "some-id")]
+    [InlineData("results", "delete", "some-id")]
+    [InlineData("results", "query")]
+    public async Task ClientCommand_WithDirectConnection_IgnoresAndKeepsSavedConnection(params string[] command)
+    {
+        using var serverCertificate = CreateTemporaryTestCertificate();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        // nothing listens on this port, so a command that uses the saved connection fails to connect
+        var savedConnection = new ConnectionStateIndex
+        {
+            Host = "127.0.0.1",
+            Port = 1,
+            AuthToken = new AuthToken("saved-token")
+        };
+        GlobalConnectionStateIndexManager.SetNewState(savedConnection);
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync();
+            using var sslStream = new SslStream(socket.GetStream(), leaveInnerStreamOpen: false);
+            await sslStream.AuthenticateAsServerAsync(serverCertificate);
+            using var reader = new StreamReader(sslStream, Encoding.UTF8);
+            using var writer = new StreamWriter(sslStream, Encoding.UTF8) { AutoFlush = true };
+
+            string? authentication = await reader.ReadLineAsync();
+            await writer.WriteLineAsync("OK");
+            _ = await reader.ReadLineAsync();
+            await writer.WriteLineAsync("ERROR: Not needed for this test.");
+            return authentication;
+        });
+
+        try
+        {
+            string[] connectionOptions = ["--host", "127.0.0.1", "--port", port.ToString(), "--key", "direct-token"];
+
+            // only the login matters here, so the outcome of the command itself is ignored
+            await Record.ExceptionAsync(() => App.RunAsync([.. command, .. connectionOptions]));
+
+            string? authentication = await serverTask.WaitAsync(TimeSpan.FromSeconds(10));
+            authentication.Should().Contain("direct-token");
+            GlobalConnectionStateIndexManager.GetCurrentState().Should().Be(savedConnection);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
 }
