@@ -87,7 +87,7 @@ These are gaps in version 1.0.0, not intended behavior.
 **Training**
 
 - `batchesPerEpoch` must be set, and `consolidationAlgorithms` must not be `none`. Otherwise, training fails, in the second case only after the model has been trained.
-- Tree ensembles need at least two classes. Windows without an event are labeled as the first class, and `randomSeed` does not reach the tree trainer.
+- `randomSeed` does not reach the tree trainer.
 - The CNN `stride` is required but has no effect.
 - The default build contains only the CPU version of LibTorch, so `"device": "cuda"` falls back to the CPU without a message.
 
