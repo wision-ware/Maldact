@@ -11,24 +11,25 @@ public sealed class ConfigGetModelSpecificationSettings : GetSettings;
 /// <summary>
 /// The <c>config get model-specification</c> command: prints the path of the registered model specification.
 /// </summary>
-public sealed class ConfigGetModelSpecificationCommand : AsyncCommand<ConfigGetModelSpecificationSettings>
+public sealed class ConfigGetModelSpecificationCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+    : AsyncCommand<ConfigGetModelSpecificationSettings>
 {
     /// <inheritdoc />
     protected override Task<int> ExecuteAsync(CommandContext context, ConfigGetModelSpecificationSettings settings, CancellationToken ct)
     {
-        var path = GlobalConfigurationIndexManager.GetCurrentState()?.ModelSpecificationPath;
-        RenderSingleComponentPath("Neural Network Topology Specification", path);
+        var path = configurationIndexManager.GetCurrentState()?.ModelSpecificationPath;
+        RenderSingleComponentPath(terminal, "Neural Network Topology Specification", path);
         return Task.FromResult(0);
     }
 
     /// <summary>Prints a registered path, or an error if there is none.</summary>
-    internal static void RenderSingleComponentPath(string label, string? path)
+    internal static void RenderSingleComponentPath(ITerminal terminal, string label, string? path)
     {
         if (string.IsNullOrWhiteSpace(path))
         {
-            Terminal.Error.MarkupLine($"[grey]{label}:[/] [bold red]No configuration target file indexed.[/]");
+            terminal.Error.MarkupLine($"[grey]{label}:[/] [bold red]No configuration target file indexed.[/]");
             return;
         }
-        Terminal.Out.MarkupLine($"[grey]{label} target path:[/] [bold white]{path}[/]");
+        terminal.Out.MarkupLine($"[grey]{label} target path:[/] [bold white]{path}[/]");
     }
 }

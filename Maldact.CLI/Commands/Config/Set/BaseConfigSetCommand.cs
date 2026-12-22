@@ -11,7 +11,8 @@ namespace Maldact.CLI.Commands.Config.Set;
 /// </summary>
 /// <typeparam name="TSettings">The command's arguments.</typeparam>
 /// <typeparam name="TConfig">The type of configuration the file must contain.</typeparam>
-public abstract class BaseConfigSetCommand<TSettings, TConfig> : AsyncCommand<TSettings> 
+public abstract class BaseConfigSetCommand<TSettings, TConfig>(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+    : AsyncCommand<TSettings> 
     where TSettings : SetSettings 
     where TConfig : class, new()
 {
@@ -29,20 +30,20 @@ public abstract class BaseConfigSetCommand<TSettings, TConfig> : AsyncCommand<TS
         bool isResetSequence = string.Equals(settings.ConfigFilePath, "null", StringComparison.OrdinalIgnoreCase);
         string? resolvedPath = isResetSequence ? null : Path.GetFullPath(settings.ConfigFilePath);
 
-        if (resolvedPath != null && !GlobalConfigurationIndexManager.Verify<TConfig>(resolvedPath))
+        if (resolvedPath != null && !configurationIndexManager.Verify<TConfig>(resolvedPath))
         {
-            Terminal.Error.MarkupLine($"[bold red]Error:[/] The provided path for [yellow]{SubsystemLabel}[/] does not contain a valid schema format.");
+            terminal.Error.MarkupLine($"[bold red]Error:[/] The provided path for [yellow]{SubsystemLabel}[/] does not contain a valid schema format.");
             return Task.FromResult(1);
         }
 
-        var currentIndex = GlobalConfigurationIndexManager.GetCurrentState() 
+        var currentIndex = configurationIndexManager.GetCurrentState() 
                            ?? new ConfigurationIndex(null, null, null, null);
 
         var updatedIndex = ApplyMutation(currentIndex, resolvedPath);
-        GlobalConfigurationIndexManager.SetNewState(updatedIndex);
+        configurationIndexManager.SetNewState(updatedIndex);
 
         string actionMessage = resolvedPath == null ? "cleared from" : "assigned within";
-        Terminal.Out.MarkupLine($"[bold green]✔[/] [white]{SubsystemLabel}[/] destination route has been successfully {actionMessage} the configuration index.");
+        terminal.Out.MarkupLine($"[bold green]✔[/] [white]{SubsystemLabel}[/] destination route has been successfully {actionMessage} the configuration index.");
         
         return Task.FromResult(0);
     }

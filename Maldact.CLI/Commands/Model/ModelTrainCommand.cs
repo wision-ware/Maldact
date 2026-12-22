@@ -45,40 +45,41 @@ public sealed class ModelTrainSettings : GlobalCommandSettings
 /// The <c>model train</c> command: trains a model, tunes a consolidator for it, and saves both as a deployment
 /// artifact.
 /// </summary>
-public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
+public sealed class ModelTrainCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+    : AsyncCommand<ModelTrainSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ModelTrainSettings settings, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(settings.Dataset))
         {
-            Terminal.Error.MarkupLine("[bold red]Argument error:[/] Dataset directory path not provided.");
+            terminal.Error.MarkupLine("[bold red]Argument error:[/] Dataset directory path not provided.");
             return 1;
         }
         if (string.IsNullOrEmpty(settings.Output))
         {
-            Terminal.Error.MarkupLine("[bold red]Argument error:[/] Output zip path not provided.");
+            terminal.Error.MarkupLine("[bold red]Argument error:[/] Output zip path not provided.");
             return 1;
         }
         
-        Terminal.Error.Write(new Rule("[grey]Maldact Model Pipeline[/]").LeftJustified());
+        terminal.Error.Write(new Rule("[grey]Maldact Model Pipeline[/]").LeftJustified());
 
         PipelineState data;
         try
         {
-            data = await Terminal.Error.Status()
+            data = await terminal.Error.Status()
                 .Spinner(Spinner.Known.Dots)
                 .SpinnerStyle(Style.Parse("green"))
                 .StartAsync("Initializing pipeline configurations...", async ctx =>
                 {
                     var trainingConfigProvider = settings.TrainingConfigurationPath is null
-                        ? GlobalConfigurationIndexManager.GetTrainingConfigurationProvider() ??
+                        ? configurationIndexManager.GetTrainingConfigurationProvider() ??
                           throw new InvalidDataException(
                               "Active Training Configuration is missing from index registry.")
                         : new JsonConfigurationProvider<TrainingConfiguration>(settings.TrainingConfigurationPath);
 
                     var modelSpecificationProvider = settings.ModelSpecificationPath is null
-                        ? GlobalConfigurationIndexManager.GetModelSpecificationProvider() ??
+                        ? configurationIndexManager.GetModelSpecificationProvider() ??
                           throw new InvalidDataException(
                               "Active Model Specification is missing from index registry.")
                         : new JsonConfigurationProvider<ModelSpecification>(settings.ModelSpecificationPath);
@@ -98,20 +99,20 @@ public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
         }
         catch (Exception e)
         {
-            Terminal.Error.MarkupLine($"[bold red]Configuration Error:[/] {e.Message}");
+            terminal.Error.MarkupLine($"[bold red]Configuration Error:[/] {e.Message}");
             return 1;
         }
 
         var metricsPayload = new MetricsExportPayload();
         var logLock = new object();
 
-        Terminal.Out.MarkupLine("[bold green]✔[/] Core training pipeline workspace initialized.");
-        Terminal.Error.MarkupLine("\n[grey]Starting Model Optimization...[/]");
+        terminal.Out.MarkupLine("[bold green]✔[/] Core training pipeline workspace initialized.");
+        terminal.Error.MarkupLine("\n[grey]Starting Model Optimization...[/]");
         
         var trainingLoop = data.TrainingConfiguration.BuildLoop(data.ModelSpecification);
         IModelParameters? modelParams = null;
 
-        await Terminal.Error.Progress()
+        await terminal.Error.Progress()
             .AutoClear(false)
             .Columns(
                 new TaskDescriptionColumn { Alignment = Justify.Left },
@@ -152,7 +153,7 @@ public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
         
         ConsolidatorConfiguration? consolidatorConfiguration = null;
         
-        await Terminal.Error.Progress()
+        await terminal.Error.Progress()
             .AutoClear(false)
             .Columns(
                 new TaskDescriptionColumn { Alignment = Justify.Left },
@@ -185,11 +186,11 @@ public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
         
         if (consolidatorConfiguration == null)
         {
-            Terminal.Error.MarkupLine("[bold red]Tuning Error: Consolidator tuning terminated without finalized parameters.[/]");
+            terminal.Error.MarkupLine("[bold red]Tuning Error: Consolidator tuning terminated without finalized parameters.[/]");
             return 1;
         }
 
-        await Terminal.Error.Status()
+        await terminal.Error.Status()
             .Spinner(Spinner.Known.BouncingBar)
             .SpinnerStyle(Style.Parse("blue"))
             .StartAsync("Assembling compressed deployment artifact...", async ctx =>
@@ -206,7 +207,7 @@ public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
                 await ArtifactManager.CreateDeploymentZipAsync(deploymentArtifact, settings.Output);
             });
 
-        Terminal.Out.MarkupLine($"\n[bold green]✔ Training Sequence Finalized![/] Deployment artifact saved successfully to: [white]{settings.Output}[/]");
+        terminal.Out.MarkupLine($"\n[bold green]✔ Training Sequence Finalized![/] Deployment artifact saved successfully to: [white]{settings.Output}[/]");
         
         if (!string.IsNullOrWhiteSpace(settings.MetricsLogPath))
         {
@@ -217,7 +218,7 @@ public sealed class ModelTrainCommand : AsyncCommand<ModelTrainSettings>
             };
             string jsonOutput = JsonSerializer.Serialize(metricsPayload, jsonOptions);
             await File.WriteAllTextAsync(settings.MetricsLogPath, jsonOutput, ct);
-            Terminal.Out.MarkupLine($"[grey]Metrics saved to: {settings.MetricsLogPath}[/]");
+            terminal.Out.MarkupLine($"[grey]Metrics saved to: {settings.MetricsLogPath}[/]");
         }
         return 0;
     }

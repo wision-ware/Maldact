@@ -18,7 +18,8 @@ public sealed class ResultsDeleteSettings : ConnectionSettings
 }
 
 /// <summary>The <c>results delete</c> command: deletes results by ID.</summary>
-public sealed class ResultsDeleteCommand : BaseResultsCommand<ResultsDeleteSettings>
+public sealed class ResultsDeleteCommand(ITerminal terminal, IConnectionResolver connectionResolver)
+    : BaseResultsCommand<ResultsDeleteSettings>(terminal, connectionResolver)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsDeleteSettings settings) =>
