@@ -48,7 +48,8 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
     /// </param>
     /// <exception cref="FileNotFoundException">The manifest or one of its recordings does not exist.</exception>
     /// <exception cref="InvalidDataException">
-    /// The manifest is invalid, or its sample rate is not the rate that its preprocessing produces.
+    /// The manifest is invalid, its sample rate is not the rate that its preprocessing produces, or its
+    /// preprocessing misses normalization values.
     /// </exception>
     public static async Task<ManifestDataset> LoadAsync(string directoryPath, int? rngSeed)
     {
@@ -70,6 +71,13 @@ public class ManifestDataset : IDisposable, IRawContinuousLabeledDataLoader, IRa
             throw new InvalidDataException(
                 $"The processed dataset is stored as {manifest.GlobalSampleRateHz} Hz, but its preprocessing contract " +
                 $"produces {contract.GetSampleRate()} Hz. Run 'dataset process' again.");
+        }
+
+        // version 1.0.0 did not store them, and scaled each chunk of the data differently
+        if (manifest.Preprocessing?.NeedsStatistics() == true)
+        {
+            throw new InvalidDataException(
+                "The processed dataset does not contain the values it was normalized with. Run 'dataset process' again.");
         }
 
         var dataset = new ManifestDataset(directoryPath, manifest, rngSeed);

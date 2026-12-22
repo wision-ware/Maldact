@@ -35,11 +35,30 @@ public class StreamBaker
     {
         if (inputFeatureDim <= 0) throw new ArgumentOutOfRangeException(nameof(inputFeatureDim));
 
-        await using var reader = new FileStream(rawFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
-        await using var writer = new FileStream(bakedFilePath, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, useAsync: true);
+        await using var reader = OpenRecording(rawFilePath);
+        await using var writer = new FileStream(bakedFilePath, FileMode.Create, FileAccess.Write, FileShare.None, BufferSize, useAsync: false);
         
         var (pipeline, _) = _buildPipeline();
 
+        await ReadChunksAsync(reader, inputFeatureDim, chunk =>
+        {
+            pipeline.Process(chunk);
+            writer.Write(MemoryMarshal.AsBytes(chunk.CurrentData));
+        });
+    }
+
+    /// <summary>Opens a recording for <see cref="ReadChunksAsync"/>.</summary>
+    /// <param name="path">The recording to read.</param>
+    internal static FileStream OpenRecording(string path) =>
+        new(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, useAsync: true);
+
+    /// <summary>Reads a recording in chunks of up to 4096 frames.</summary>
+    /// <param name="reader">The recording to read.</param>
+    /// <param name="inputFeatureDim">Number of features per frame in the recording.</param>
+    /// <param name="process">Called for each chunk, in order. The chunk is disposed afterwards.</param>
+    /// <remarks>An incomplete frame at the end of the recording is ignored.</remarks>
+    internal static async Task ReadChunksAsync(FileStream reader, int inputFeatureDim, Action<PipelineChunk> process)
+    {
         int bytesPerFrame = inputFeatureDim * sizeof(float);
         
         byte[] readBuffer = ArrayPool<byte>.Shared.Rent(BufferSize * bytesPerFrame);
@@ -63,25 +82,7 @@ public class StreamBaker
                 using (var chunk = PipelineChunk.Rent(framesInChunk, inputFeatureDim))
                 {
                     chunk.DecodeRawNetworkBytes(readBuffer, 0, validBytesToProcess);
-                    
-                    pipeline.Process(chunk);
-                    
-                    ReadOnlySpan<float> processedFloats = chunk.CurrentData;
-                    if (processedFloats.Length > 0)
-                    {
-                        int bytesToWrite = processedFloats.Length * sizeof(float);
-                        byte[] writeBuffer = ArrayPool<byte>.Shared.Rent(bytesToWrite);
-                        
-                        try
-                        {
-                            MemoryMarshal.Cast<float, byte>(processedFloats).CopyTo(writeBuffer);
-                            await writer.WriteAsync(writeBuffer.AsMemory(0, bytesToWrite));
-                        }
-                        finally
-                        {
-                            ArrayPool<byte>.Shared.Return(writeBuffer);
-                        }
-                    }
+                    process(chunk);
                 }
 
                 if (remnantBytes > 0)

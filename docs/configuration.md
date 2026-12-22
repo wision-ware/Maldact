@@ -69,8 +69,14 @@ Averages over the most recent frames.
 | `method` | `minMax` maps `minBound` to 0 and `maxBound` to 1, without clipping. `zScore` subtracts `mean` and divides by `stdDev`. |
 | `minBound`, `maxBound` | Bounds for `minMax`, shared by all features. |
 | `mean`, `stdDev` | Statistics for `zScore`, shared by all features. |
+| `featureMins`, `featureMaxes` | Like `minBound` and `maxBound`, but an array with one value per feature. Used instead of them if set. |
+| `featureMeans`, `featureStdDevs` | Like `mean` and `stdDev`, but an array with one value per feature. Used instead of them if set. |
 
-> **Set the bounds or statistics yourself.** If you leave one out, it is computed per feature and separately for each chunk of data. Chunks have up to 4096 frames in `dataset process` but only 64 on the server, so the model would see differently scaled data in use than in training.
+All values are optional. `dataset process` computes the missing ones for each feature from all training recordings, ignoring NaN and infinite values. It stores them in the contract inside `dataset.processed.json`, and `model train` copies that contract into the artifact, so the server scales data exactly as in training. Validation recordings are scaled with the same values, but do not influence them.
+
+A feature that is constant in the training recordings always becomes 0.
+
+> **Upgrading from 1.0.0:** that version computed missing values separately for each chunk of data, so the model saw differently scaled data on the server than in training. Datasets and models made that way are rejected. Run `dataset process` and `model train` again.
 
 ### rescaling
 

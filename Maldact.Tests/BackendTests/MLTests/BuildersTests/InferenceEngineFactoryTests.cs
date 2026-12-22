@@ -43,6 +43,24 @@ public class InferenceEngineFactoryTests
     }
 
     [Fact]
+    public void Constructor_NormalizationValuesAreMissing_AsksToTrainAgain()
+    {
+        var normalization = new PreprocessingStep
+        {
+            Type = PreprocessingStep.PreprocessingStepType.Normalization,
+            Normalization = new NormalizationOptions { Method = NormalizationOptions.NormalizationMethod.ZScore, Mean = 1 }
+        };
+
+        FluentActions.Invoking(() => new InferenceEngineFactory(new DeploymentArtifact
+        {
+            Specification = CreateValidSpec(ModelSpecification.AlgorithmType.Gru),
+            Contract = CreateValidContract() with { Pipeline = [normalization] },
+            Parameters = new TorchModelParameters(Array.Empty<byte>()),
+            ConsolidatorConfiguration = new DummyConfiguration {ClassNames = [], FrameRateHz = 10}
+        })).Should().Throw<ArgumentException>().WithMessage("*normalized*model train*");
+    }
+
+    [Fact]
     public void Constructor_TreeEnsembleWithMismatchedParameters_ThrowsInvalidOperationException()
     {
         // arrange

@@ -35,7 +35,7 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
     {
         CnnOneChannel, CnnTwoChannels, CnnThreeChannels, CnnFiveChannels, GruThreeChannels,
         HalvedSampleRate, FractionalSampleRate, DoubledSampleRate, TwoResamplingSteps,
-        FixedNormalization, TreeWithBackgroundClass
+        FixedNormalization, AutomaticZScore, AutomaticMinMax, TreeWithBackgroundClass
     }
 
     [Theory]
@@ -49,6 +49,8 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
     [InlineData(Scenario.DoubledSampleRate)]
     [InlineData(Scenario.TwoResamplingSteps)]
     [InlineData(Scenario.FixedNormalization)]
+    [InlineData(Scenario.AutomaticZScore)]
+    [InlineData(Scenario.AutomaticMinMax)]
     [InlineData(Scenario.TreeWithBackgroundClass)]
     public async Task TrainedModel_WhenServed_FindsTheEventsOfAnUnseenRecording(Scenario scenario)
     {
@@ -67,16 +69,9 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
             Scenario.DoubledSampleRate => [ResampleTo(200)],
             Scenario.TwoResamplingSteps => [ResampleTo(200), ResampleTo(40)],
             Scenario.FixedNormalization =>
-            [
-                new PreprocessingStep
-                {
-                    Type = PreprocessingStep.PreprocessingStepType.Normalization,
-                    Normalization = new NormalizationOptions
-                    {
-                        Method = NormalizationOptions.NormalizationMethod.ZScore, Mean = 1f, StdDev = 1.5f
-                    }
-                }
-            ],
+                [Normalize(new() { Method = NormalizationOptions.NormalizationMethod.ZScore, Mean = 1f, StdDev = 1.5f })],
+            Scenario.AutomaticZScore => [Normalize(new() { Method = NormalizationOptions.NormalizationMethod.ZScore })],
+            Scenario.AutomaticMinMax => [Normalize(new() { Method = NormalizationOptions.NormalizationMethod.MinMax })],
             _ => []
         };
         ModelSpecification.AlgorithmType algorithm = scenario switch
@@ -86,6 +81,9 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
             _ => ModelSpecification.AlgorithmType.Cnn
         };
         
+        // without normalization, the second channel would hide the first one
+        float secondChannelScale = scenario is Scenario.AutomaticZScore or Scenario.AutomaticMinMax ? 1000 : 1;
+
         // trees assign every window to a class, so their background must be labeled
         bool labelBackground = algorithm == ModelSpecification.AlgorithmType.TreeEnsemble;
         string[] classes = labelBackground ? ["Background", "Event"] : channels == 1 ? ["Event"] : ["Event", "Other"];
@@ -94,9 +92,9 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
         Directory.CreateDirectory(rawDirectory);
         
         // validation must be longer than one read of the dataset, which is at most 8192 frames
-        WriteRecording(rawDirectory, "train.bin", seconds: 120, channels, classes, seed: 1, out var trainEvents);
-        WriteRecording(rawDirectory, "validation.bin", seconds: 180, channels, classes, seed: 2, out var validationEvents);
-        WriteRecording(TestDirectory, "unseen.bin", seconds: 60, channels, classes, seed: 3, out var unseenEvents);
+        WriteRecording(rawDirectory, "train.bin", seconds: 120, channels, secondChannelScale, classes, seed: 1, out var trainEvents);
+        WriteRecording(rawDirectory, "validation.bin", seconds: 180, channels, secondChannelScale, classes, seed: 2, out var validationEvents);
+        WriteRecording(TestDirectory, "unseen.bin", seconds: 60, channels, secondChannelScale, classes, seed: 3, out var unseenEvents);
 
         var manifest = new DatasetManifest
         {
@@ -165,6 +163,11 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
         Resampling = new ResamplingOptions { TargetHz = targetHz }
     };
 
+    private static PreprocessingStep Normalize(NormalizationOptions options) => new()
+    {
+        Type = PreprocessingStep.PreprocessingStepType.Normalization, Normalization = options
+    };
+
     private static StreamManifest ToStream(string fileName, int seconds, IEnumerable<Interval> events) => new()
     {
         FileName = fileName,
@@ -177,7 +180,8 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
     /// channels can't tell the classes apart. The recording starts and ends without an event.
     /// </summary>
     private static void WriteRecording(
-        string directory, string fileName, int seconds, int channels, string[] classes, int seed, out List<Interval> events)
+        string directory, string fileName, int seconds, int channels, float secondChannelScale, string[] classes, int seed,
+        out List<Interval> events)
     {
         var random = new Random(seed);
         string[] eventClasses = classes.Where(c => c != "Background").ToArray();
@@ -205,6 +209,7 @@ public sealed class EndToEndAccuracyIntegrationTests : IntegrationTestBase
             {
                 samples[frame * channels + Array.IndexOf(eventClasses, active.Class)] += EventAmplitude;
             }
+            if (channels > 1) samples[frame * channels + 1] *= secondChannelScale;
         }
         File.WriteAllBytes(Path.Combine(directory, fileName), MemoryMarshal.AsBytes(samples.AsSpan()).ToArray());
 

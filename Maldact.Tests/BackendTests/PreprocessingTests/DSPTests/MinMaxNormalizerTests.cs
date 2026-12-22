@@ -6,24 +6,20 @@ namespace Maldact.Tests.BackendTests.PreprocessingTests.DSPTests;
 
 public class MinMaxNormalizerTests
 {
-    [Fact]
-    public void Constructor_InvalidGlobalMinsLength_ThrowsArgumentException()
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    [InlineData(2, 3)]
+    public void Constructor_WrongNumberOfValues_ThrowsArgumentException(int minCount, int maxCount)
     {
-        Action act = () => new MinMaxNormalizer(dimension: 2, globalMins: new[] { 0f });
-        act.Should().Throw<ArgumentException>();
-    }
-
-    [Fact]
-    public void Constructor_InvalidGlobalMaxesLength_ThrowsArgumentException()
-    {
-        Action act = () => new MinMaxNormalizer(dimension: 2, globalMins: null, globalMaxes: new[] { 1f, 2f, 3f });
+        Action act = () => new MinMaxNormalizer(dimension: 2, new float[minCount], new float[maxCount]);
         act.Should().Throw<ArgumentException>();
     }
 
     [Fact]
     public void Process_EmptyChunk_ReturnsEmptyArray()
     {
-        var sut = new MinMaxNormalizer(dimension: 1);
+        var sut = new MinMaxNormalizer(dimension: 1, new[] { 0f }, new[] { 1f });
         using var chunk = new PipelineChunk(Array.Empty<float[]>(), 1);
 
         sut.Process(chunk);
@@ -34,25 +30,13 @@ public class MinMaxNormalizerTests
     [Fact]
     public void Process_ZeroVariance_SafelyReturnsZeroes()
     {
-        var sut = new MinMaxNormalizer(dimension: 1);
-        var input = new[] { new[] { 42f }, new[] { 42f }, new[] { 42f } };
+        var sut = new MinMaxNormalizer(dimension: 1, new[] { 42f }, new[] { 42f });
+        var input = new[] { new[] { 42f }, new[] { 42f }, new[] { 50f } };
         using var chunk = new PipelineChunk(input, 1);
 
         sut.Process(chunk);
 
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 0f, 0f, 0f });
-    }
-
-    [Fact]
-    public void Process_LocalBounds_CalculatesAndScalesCorrectly()
-    {
-        var sut = new MinMaxNormalizer(dimension: 1);
-        var input = new[] { new[] { 10f }, new[] { 15f }, new[] { 20f } };
-        using var chunk = new PipelineChunk(input, 1);
-
-        sut.Process(chunk);
-
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 0f, 0.5f, 1f });
+        chunk.CurrentData.ToArray().Should().Equal(0f, 0f, 0f);
     }
 
     [Fact]
@@ -64,7 +48,7 @@ public class MinMaxNormalizerTests
 
         sut.Process(chunk);
 
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 0.25f, 0.50f, 0.75f });
+        chunk.CurrentData.ToArray().Should().Equal(0.25f, 0.50f, 0.75f);
     }
 
     [Fact]
@@ -76,18 +60,18 @@ public class MinMaxNormalizerTests
 
         sut.Process(chunk);
 
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { -0.5f, 1.5f });
+        chunk.CurrentData.ToArray().Should().Equal(-0.5f, 1.5f);
     }
 
     [Fact]
     public void Process_MultipleDimensions_ScalesIndependently()
     {
-        var sut = new MinMaxNormalizer(dimension: 2);
+        var sut = new MinMaxNormalizer(dimension: 2, globalMins: new[] { 0f, 100f }, globalMaxes: new[] { 10f, 200f });
         var input = new[] { new[] { 0f, 100f }, new[] { 5f, 150f }, new[] { 10f, 200f } };
         using var chunk = new PipelineChunk(input, 2);
 
         sut.Process(chunk);
 
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 0f, 0f, 0.5f, 0.5f, 1f, 1f });
+        chunk.CurrentData.ToArray().Should().Equal(0f, 0f, 0.5f, 0.5f, 1f, 1f);
     }
 }
