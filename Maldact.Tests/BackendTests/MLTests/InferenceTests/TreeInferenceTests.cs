@@ -30,12 +30,16 @@ public class TreeInferenceEngineTests
     [Fact]
     public void Classify_EmptyOrNullChunk_BypassesNativePipeline()
     {
-        using var sut = new TreeInferenceEngine(CreateSpyEngine(_ => { }), seqLength: 3, featureDim: 2, stride: 1, numClasses: 2);
+        int predictions = 0;
+        using var sut = new TreeInferenceEngine(CreateSpyEngine(_ => predictions++), seqLength: 3, featureDim: 2, stride: 1, numClasses: 2);
         using var chunk = new PipelineChunk(Array.Empty<float[]>(), 2);
 
         sut.Classify(chunk);
 
-        chunk.State.Should().Be(ChunkState.Initial);
+        chunk.State.Should().Be(ChunkState.Inferred, "the consolidator accepts only inferred chunks.");
+        chunk.CurrentData.Length.Should().Be(0);
+        sut.Invoking(e => e.Classify(null!)).Should().Throw<ArgumentNullException>();
+        predictions.Should().Be(0);
     }
 
     [Fact]
