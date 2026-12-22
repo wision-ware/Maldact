@@ -165,6 +165,8 @@ public readonly struct StreamTime : IEquatable<StreamTime>, IComparable<StreamTi
     /// <inheritdoc />
     public override int GetHashCode() => HashCode.Combine(_ticks, IsAbsolute);
 
-    /// <inheritdoc />
-    public override string ToString() => IsAbsolute ? AsAbsolute().ToString("O") : $"{TotalMilliseconds} ms";
+    /// <summary>Formats the time the same way in every culture, because clients and scripts read it.</summary>
+    public override string ToString() => IsAbsolute
+        ? AsAbsolute().ToString("O", CultureInfo.InvariantCulture)
+        : string.Create(CultureInfo.InvariantCulture, $"{TotalMilliseconds} ms");
 }
