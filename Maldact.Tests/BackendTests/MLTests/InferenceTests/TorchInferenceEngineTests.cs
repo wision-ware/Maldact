@@ -37,7 +37,8 @@ public class TorchInferenceEngineTests
 
         sut.Classify(chunk);
 
-        chunk.State.Should().Be(ChunkState.Initial, "An empty chunk should not advance the pipeline state.");
+        chunk.State.Should().Be(ChunkState.Inferred, "the consolidator accepts only inferred chunks.");
+        chunk.CurrentData.Length.Should().Be(0);
     }
 
     [Fact]

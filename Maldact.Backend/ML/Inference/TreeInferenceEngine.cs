@@ -69,7 +69,11 @@ public class TreeInferenceEngine : IRawInferenceEngine
     {
         if (chunk == null) throw new ArgumentNullException(nameof(chunk));
         ReadOnlySpan<float> inputData = chunk.CurrentData;
-        if (inputData.Length == 0) return;
+        if (inputData.Length == 0)
+        {
+            chunk.TransitionToInference(0);
+            return;
+        }
 
         int incomingFrames = inputData.Length / _featureDim;
         
