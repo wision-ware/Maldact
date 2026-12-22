@@ -301,4 +301,44 @@ public sealed class LiveNetworkAndStreamingIntegrationTests : IntegrationTestBas
             listener.Stop();
         }
     }
+
+    [Fact]
+    public async Task ResultsQuery_WithEventsWiderThanConsole_PrintsOneLinePerEvent()
+    {
+        const string firstEvent = "[S4019.9999 ms - E10030 ms | C7020 ms] ID 3912136fa0f741d5b5715813f64949ef SCORE 0.993352 RESULT Right";
+        const string secondEvent = "[S16020 ms - E22030 ms | C19020 ms] ID 7fe6baed132b422391f91c550801a4c0 SCORE 0.9942949 RESULT Left";
+        Out.Profile.Width.Should().BeLessThan(firstEvent.Length, "the events must be too long for the console");
+
+        using var serverCertificate = CreateTemporaryTestCertificate();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        var serverTask = Task.Run(async () =>
+        {
+            using var socket = await listener.AcceptTcpClientAsync();
+            using var sslStream = new SslStream(socket.GetStream(), leaveInnerStreamOpen: false);
+            await sslStream.AuthenticateAsServerAsync(serverCertificate);
+            using var reader = new StreamReader(sslStream, Encoding.UTF8);
+            using var writer = new StreamWriter(sslStream, Encoding.UTF8) { AutoFlush = true };
+
+            _ = await reader.ReadLineAsync();
+            await writer.WriteLineAsync("OK");
+            _ = await reader.ReadLineAsync();
+            await writer.WriteLineAsync($"OK\n[PAYLOAD START]\n{firstEvent}\n{secondEvent}\n[PAYLOAD END]");
+        });
+
+        try
+        {
+            int exitCode = await App.RunAsync(new[] { "results", "query", "--host", "127.0.0.1", "--port", port.ToString(), "--key", "token" });
+            await serverTask;
+
+            exitCode.Should().Be(0);
+            Out.Lines.Should().Equal(firstEvent, secondEvent);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
 }
