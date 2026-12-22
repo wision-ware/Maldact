@@ -10,9 +10,36 @@ public static class PreprocessingContractPipelineBuilderExtensions
 {
     /// <summary>Creates the pipeline that a contract describes, ending with the contract's final reshaping.</summary>
     /// <param name="contract">The contract to build. Pipelines are stateful, so each stream needs its own.</param>
-    /// <exception cref="ArgumentException">The contract or one of its steps lacks a required value.</exception>
+    /// <exception cref="ArgumentException">
+    /// The contract or one of its steps lacks a required value, such as the statistics of a normalization step.
+    /// </exception>
     /// <exception cref="InvalidOperationException">A step has an unknown type.</exception>
     public static IDataPreprocessor BuildPipeline(this PreprocessingContract contract)
+    {
+        ArgumentNullException.ThrowIfNull(contract);
+
+        var (preprocessors, outputDimension, outputSampleRate) = contract.BuildSteps(contract.Pipeline.Count);
+        
+        var finalStep = new PreprocessingStep
+        {
+            Type = PreprocessingStep.PreprocessingStepType.Reshaping,
+            Reshaping = contract.FinalReshaping,
+        };
+        
+        (IDataPreprocessor finalReshaper, _) = finalStep.CreateFilter(outputDimension, outputSampleRate);
+        preprocessors.Add(finalReshaper);
+        
+        return new LinearPipelineCompositePreprocessor(preprocessors);
+    }
+
+    /// <summary>Creates the first steps of a contract's pipeline, without the final reshaping.</summary>
+    /// <param name="contract">The contract that contains the steps.</param>
+    /// <param name="stepCount">Number of steps to create.</param>
+    /// <returns>The steps, and the dimension and sample rate of the data after them.</returns>
+    /// <exception cref="ArgumentException">The contract or one of the steps lacks a required value.</exception>
+    /// <exception cref="InvalidOperationException">A step has an unknown type.</exception>
+    public static (List<IDataPreprocessor> Steps, int OutputDimension, double OutputSampleRate) BuildSteps(
+        this PreprocessingContract contract, int stepCount)
     {
         ArgumentNullException.ThrowIfNull(contract);
 
@@ -20,7 +47,7 @@ public static class PreprocessingContractPipelineBuilderExtensions
         var currentSampleRate = contract.InputSampleRate ?? throw new ArgumentException("InputSampleRate missing.");
         var currentDimension = contract.InputDimension ?? throw new ArgumentException("InputDimension missing.");
 
-        foreach (var prepStep in contract.Pipeline)
+        foreach (var prepStep in contract.Pipeline.Take(stepCount))
         {
             (IDataPreprocessor preprocessor, double resampleRate) 
                 = prepStep.CreateFilter(currentDimension, currentSampleRate);
@@ -30,17 +57,8 @@ public static class PreprocessingContractPipelineBuilderExtensions
             currentDimension = preprocessor.OutputDimension;
             currentSampleRate = resampleRate;
         }
-        
-        var finalStep = new PreprocessingStep
-        {
-            Type = PreprocessingStep.PreprocessingStepType.Reshaping,
-            Reshaping = contract.FinalReshaping,
-        };
-        
-        (IDataPreprocessor finalReshaper, _) = finalStep.CreateFilter(currentDimension, currentSampleRate);
-        preprocessors.Add(finalReshaper);
-        
-        return new LinearPipelineCompositePreprocessor(preprocessors);
+
+        return (preprocessors, currentDimension, currentSampleRate);
     }
 
     /// <summary>Creates a single preprocessing step.</summary>
@@ -165,13 +183,13 @@ public static class PreprocessingContractPipelineBuilderExtensions
         {
             NormalizationOptions.NormalizationMethod.MinMax => new MinMaxNormalizer(
                 dim,
-                globalMins: CreateUniformArray(dim, opts.MinBound),
-                globalMaxes: CreateUniformArray(dim, opts.MaxBound)
+                globalMins: GetStatistic(dim, opts.FeatureMins, opts.MinBound, "minBound"),
+                globalMaxes: GetStatistic(dim, opts.FeatureMaxes, opts.MaxBound, "maxBound")
             ),
             NormalizationOptions.NormalizationMethod.ZScore => new ZScoreNormalizer(
                 dim,
-                globalMeans: CreateUniformArray(dim, opts.Mean),
-                globalStdDevs: CreateUniformArray(dim, opts.StdDev)
+                globalMeans: GetStatistic(dim, opts.FeatureMeans, opts.Mean, "mean"),
+                globalStdDevs: GetStatistic(dim, opts.FeatureStdDevs, opts.StdDev, "stdDev")
             ),
             _ => throw new ArgumentOutOfRangeException(nameof(opts.Method))
         };
@@ -188,15 +206,15 @@ public static class PreprocessingContractPipelineBuilderExtensions
         return (new FftTransformer(dim, window, freqs, opts.IncludePhase), hz);
     }
 
-    /// <summary>
-    /// Creates an array filled with one value, or returns <see langword="null"/> if there is no value.
-    /// </summary>
-    private static float[]? CreateUniformArray(int length, float? value)
+    /// <summary>Returns the values of each feature, or repeats the shared value if there are none.</summary>
+    private static float[] GetStatistic(int length, float[]? featureValues, float? sharedValue, string name)
     {
-        if (value is null) return null;
+        if (featureValues is not null) return featureValues;
+        if (sharedValue is null)
+            throw new ArgumentException($"A normalization step has no {name}. 'dataset process' computes missing values.");
         
-        float[] arr = new float[length];
-        Array.Fill(arr, value.Value);
-        return arr;
+        float[] values = new float[length];
+        Array.Fill(values, sharedValue.Value);
+        return values;
     }
 }
