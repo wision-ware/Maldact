@@ -153,7 +153,7 @@ maldact results get <id> <id>          # events by ID
 maldact results delete <id> <id>       # delete events by ID
 ```
 
-An event is printed like this:
+Each event is printed on one line, however long, so the output can be piped to other tools:
 
 ```
 [S<start> - E<end> | C<centroid>] ID <id> SCORE <score> RESULT <class>
