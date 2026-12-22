@@ -100,4 +100,17 @@ public class StreamTimeTests
         compareAction.Should().Throw<InvalidOperationException>("You cannot > compare an absolute time to a duration.");
         equalsAction().Should().BeFalse("== is safe but inherently false for mismatched types.");
     }
+
+    [Theory]
+    [InlineData("4019.9999", "4019.9999 ms")]
+    [InlineData("-0.5", "-0.5 ms")]
+    [InlineData("2026-01-31T12:00:00.5Z", "2026-01-31T12:00:00.5000000Z")]
+    public void ToString_CultureWithDecimalComma_UsesDecimalPoint(string input, string expected)
+    {
+        // arrange
+        using var culture = new CultureScope("cs-CZ");
+
+        // act and assert
+        new StreamTime(input).ToString().Should().Be(expected);
+    }
 }
