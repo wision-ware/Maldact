@@ -1,7 +1,8 @@
 using FluentAssertions;
-using Maldact.Backend.ML.ModelParameters;
+using Maldact.Backend.ML.Builders;
 using Maldact.Backend.ML.Modules;
 using Maldact.Backend.ML.Training.Loops;
+using Maldact.Core.Config.ConfigDefinitions;
 using Maldact.Core.Data;
 using Maldact.Core.ML.Training;
 using Moq;
@@ -12,41 +13,102 @@ public class TreeTrainingLoopTests
 {
     private readonly Mock<IFormattedLabeledTrainingDataLoader> _mockDataLoader = new();
 
-    [Fact]
-    public async Task RunAsync_StochasticSampling_DistributesMultiHotLabels()
+    [Theory]
+    [InlineData(TreeTrainingLoop.TreeType.RandomForest)]
+    [InlineData(TreeTrainingLoop.TreeType.XgBoost)]
+    public async Task RunAsync_OverlappingAndBackgroundWindows_ScoresClassesIndependently(TreeTrainingLoop.TreeType type)
     {
-        // arrange
-        int numClasses = 3;
-        var sut = new TreeTrainingLoop
-        {
-            EnsembleType = TreeTrainingLoop.TreeType.RandomForest,
-            NumberOfTrees = 1,
-            MaxDepth = 2,
-            NumClasses = numClasses,
-            Seed = 42
-        };
-
-        var multiHotBatch = new FormattedLabeledBatch
-        {
-            FlattenedFeatures = new float[] { 0.1f, 0.2f },
-            FeatureShape = new long[] { 1, 2 },
-            FlattenedTargets = new float[] { 1.0f, 0.0f, 1.0f }, // multi-hot: [1, 0, 1]
-            TargetShape = new long[] { 1, 3 }
-        };
-
-        var batchSequence = Enumerable.Repeat(multiHotBatch, 100);
-        _mockDataLoader.Setup(d => d.GenerateBatches()).Returns(batchSequence);
-        _mockDataLoader.Setup(d => d.GetValidationBatches()).Returns(batchSequence);
+        // arrange: class c is active when feature c is high
+        SetupData(CreateBatch(numClasses: 2, (x, c) => x[c] > 0.5f));
 
         // act
-        var result = await sut.RunAsync(_mockDataLoader.Object);
+        var parameters = await CreateLoop(type, numClasses: 2).RunAsync(_mockDataLoader.Object);
 
         // assert
-        result.Should().NotBeNull();
-        result.Should().BeOfType<TreeModelParameters>();
-        
+        var scores = Predict(parameters, numClasses: 2, [0.1f, 0.1f], [0.9f, 0.1f], [0.1f, 0.9f], [0.9f, 0.9f]);
+
+        scores[0].Should().OnlyContain(p => p < 0.2f, "background belongs to no class");
+        scores[1][0].Should().BeGreaterThan(0.8f);
+        scores[1][1].Should().BeLessThan(0.2f);
+        scores[2][0].Should().BeLessThan(0.2f);
+        scores[2][1].Should().BeGreaterThan(0.8f);
+        scores[3].Should().OnlyContain(p => p > 0.8f, "overlapping events must both be detected");
+
         // once to read the number of features, once to train
         _mockDataLoader.Verify(d => d.GenerateBatches(), Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(TreeTrainingLoop.TreeType.RandomForest)]
+    [InlineData(TreeTrainingLoop.TreeType.XgBoost)]
+    public async Task RunAsync_ClassWithSingleLabelValue_PredictsThatValue(TreeTrainingLoop.TreeType type)
+    {
+        // arrange: class 1 is never active, class 2 always is
+        SetupData(CreateBatch(numClasses: 3, (x, c) => c == 2 || (c == 0 && x[0] > 0.5f)));
+
+        // act
+        var parameters = await CreateLoop(type, numClasses: 3).RunAsync(_mockDataLoader.Object);
+
+        // assert
+        var scores = Predict(parameters, numClasses: 3, [0f, 0f], [0.1f, 0.1f], [0.9f, 0.9f]);
+
+        scores.Should().OnlyContain(s => s[1] == 0f && s[2] == 1f);
+        scores[1][0].Should().BeLessThan(0.2f);
+        scores[2][0].Should().BeGreaterThan(0.8f);
+    }
+
+    [Theory]
+    [InlineData(TreeTrainingLoop.TreeType.RandomForest)]
+    [InlineData(TreeTrainingLoop.TreeType.XgBoost)]
+    public async Task RunAsync_SingleClass_SeparatesItFromBackground(TreeTrainingLoop.TreeType type)
+    {
+        // arrange
+        SetupData(CreateBatch(numClasses: 1, (x, _) => x[0] > 0.5f));
+
+        // act
+        var parameters = await CreateLoop(type, numClasses: 1).RunAsync(_mockDataLoader.Object);
+
+        // assert
+        var scores = Predict(parameters, numClasses: 1, [0.1f, 0.5f], [0.9f, 0.5f]);
+
+        scores[0][0].Should().BeLessThan(0.2f);
+        scores[1][0].Should().BeGreaterThan(0.8f);
+    }
+
+    [Fact]
+    public async Task RunAsync_ValidationLoss_IsAveragedOverWindowsAndClasses()
+    {
+        // arrange: every class has a single label value, so the predictions are exactly 0 and 1
+        var training = CreateBatch(numClasses: 2, (_, c) => c == 1);
+        var validation = CreateBatch(numClasses: 2, (_, _) => true); // class 0 is always wrong
+        var reported = new List<EpochMetrics>();
+        var progress = new Mock<IProgress<EpochMetrics>>();
+        progress.Setup(p => p.Report(It.IsAny<EpochMetrics>())).Callback<EpochMetrics>(reported.Add);
+
+        SetupData(training, validation);
+
+        // act
+        await CreateLoop(TreeTrainingLoop.TreeType.RandomForest, numClasses: 2)
+            .RunAsync(_mockDataLoader.Object, progress.Object);
+
+        // assert: a certain but wrong prediction costs -ln(1e-7), a right one costs nothing
+        reported.Last().ValLoss.Should().BeApproximately(-Math.Log(1e-7) / 2, 1e-3);
+    }
+
+    [Fact]
+    public async Task RunAsync_NoValidationWindows_ReportsZeroLoss()
+    {
+        // arrange
+        _mockDataLoader.Setup(d => d.GenerateBatches()).Returns([CreateBatch(numClasses: 2, (x, c) => x[c] > 0.5f)]);
+        _mockDataLoader.Setup(d => d.GetValidationBatches()).Returns([]);
+        var progress = new Mock<IProgress<EpochMetrics>>();
+
+        // act
+        await CreateLoop(TreeTrainingLoop.TreeType.RandomForest, numClasses: 2)
+            .RunAsync(_mockDataLoader.Object, progress.Object);
+
+        // assert
+        progress.Verify(p => p.Report(It.Is<EpochMetrics>(m => m.Epoch == 1 && m.ValLoss == 0)), Times.Once);
     }
 
     [Fact]
@@ -61,7 +123,6 @@ public class TreeTrainingLoopTests
             NumClasses = 2
         };
 
-        // ML.NET's evaluator needs at least two classes: row 1 is class 0, row 2 is class 1
         var dummyBatch = new FormattedLabeledBatch
         {
             FlattenedFeatures = new float[] { 0f, 0f }, // 2 rows, 1 feature
@@ -95,5 +156,60 @@ public class TreeTrainingLoopTests
 
         // assert
         prediction.Probabilities.Should().NotBeNull().And.BeEmpty();
+    }
+
+    // --- HELPERS ---
+
+    private static TreeTrainingLoop CreateLoop(TreeTrainingLoop.TreeType type, int numClasses) => new()
+    {
+        EnsembleType = type,
+        NumberOfTrees = 20,
+        MaxDepth = 3,
+        NumClasses = numClasses,
+        Seed = 42
+    };
+
+    private void SetupData(FormattedLabeledBatch training, FormattedLabeledBatch? validation = null)
+    {
+        _mockDataLoader.Setup(d => d.GenerateBatches()).Returns([training]);
+        _mockDataLoader.Setup(d => d.GetValidationBatches()).Returns([validation ?? training]);
+    }
+
+    /// <summary>Creates 400 windows with two features that are spread evenly from 0 to 1.</summary>
+    private static FormattedLabeledBatch CreateBatch(int numClasses, Func<float[], int, bool> isActive)
+    {
+        const int steps = 20;
+        var rows = (from i in Enumerable.Range(0, steps)
+                    from j in Enumerable.Range(0, steps)
+                    select new[] { i / (steps - 1f), j / (steps - 1f) }).ToArray();
+
+        return new FormattedLabeledBatch
+        {
+            FlattenedFeatures = rows.SelectMany(x => x).ToArray(),
+            FeatureShape = [rows.Length, 2],
+            FlattenedTargets = rows
+                .SelectMany(x => Enumerable.Range(0, numClasses).Select(c => isActive(x, c) ? 1f : 0f))
+                .ToArray(),
+            TargetShape = [rows.Length, numClasses]
+        };
+    }
+
+    /// <summary>Runs the saved model through the real inference engine, with one frame per window.</summary>
+    private static float[][] Predict(IModelParameters parameters, int numClasses, params float[][] frames)
+    {
+        var specification = new ModelSpecification
+        {
+            Algorithm = ModelSpecification.AlgorithmType.TreeEnsemble,
+            InputDimension = 2,
+            OutputDimension = numClasses,
+            WindowSize = 1,
+            WindowStride = 1
+        };
+
+        using var engine = parameters.GetRawInference(specification);
+        using var chunk = new PipelineChunk(frames, 2);
+        engine.Classify(chunk);
+
+        return chunk.CurrentData.ToArray().Chunk(numClasses).ToArray();
     }
 }

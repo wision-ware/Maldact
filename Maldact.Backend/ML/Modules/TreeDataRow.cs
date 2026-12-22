@@ -2,13 +2,13 @@ using Microsoft.ML.Data;
 
 namespace Maldact.Backend.ML.Modules;
 
-/// <summary>An input row for ML.NET: one flattened window and its label.</summary>
+/// <summary>An input row for a trained ML.NET model: one flattened window.</summary>
 public class TreeDataRow
 {
     /// <summary>The window's values, stored as [timestep * features + feature].</summary>
     [VectorType]
     public float[] Features { get; set; } = [];
 
-    /// <summary>Index of the window's class. Not used for prediction.</summary>
+    /// <summary>Not used for prediction. Kept because models from older versions require the column.</summary>
     public uint Label { get; set; } = 0;
 }
