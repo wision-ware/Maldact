@@ -180,7 +180,9 @@ GRU and CNN results are available once no later window covers them. A smaller st
 | `numberOfTrees` | Number of trees per class. Defaults to 100. |
 | `maxDepth` | Size of each tree, applied as a limit of 2^`maxDepth` leaves. Defaults to 6. |
 
-Tree ensembles assign one class to each window, so they suit datasets in which events don't overlap. If several events overlap a training window, one of their classes is picked at random. A window without an event counts as the first class in `classes`, so add a class such as `Idle` in first place. Its detections can be ignored.
+One independent classifier is trained per class, each on all training windows. As with GRU and CNN models, events of different classes may overlap, and a window without an event simply gets a low probability for every class, so no background class is needed. A class whose training windows are all negative always gets a probability of 0.
+
+Models trained with version 1.0.0 still load, but keep picking one class per window. Retrain them to get independent classes.
 
 ## Training configuration
 
