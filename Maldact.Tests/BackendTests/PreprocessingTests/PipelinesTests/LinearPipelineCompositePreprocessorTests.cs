@@ -6,26 +6,49 @@ using Maldact.Core.Preprocessing;
 
 namespace Maldact.Tests.BackendTests.PreprocessingTests.PipelinesTests;
 
-public class ZScoreNormalizerTests
+/// <summary>Tests <see cref="LinearPipelineCompositePreprocessor"/>.</summary>
+public class LinearPipelineCompositePreprocessorTests
 {
     [Fact]
-    public void Constructor_InvalidGlobalMeansLength_ThrowsArgumentException()
+    public void Constructor_NullOrEmptySteps_ThrowsArgumentException()
     {
-        Action act = () => new ZScoreNormalizer(dimension: 2, globalMeans: new[] { 0f });
-        act.Should().Throw<ArgumentException>();
+        FluentActions.Invoking(() => new LinearPipelineCompositePreprocessor(null!)).Should().Throw<ArgumentNullException>();
+        FluentActions.Invoking(() => new LinearPipelineCompositePreprocessor([])).Should().Throw<ArgumentException>();
     }
 
     [Fact]
-    public void Constructor_InvalidGlobalStdDevsLength_ThrowsArgumentException()
+    public void Constructor_DimensionsOfNeighborsDiffer_ThrowsInvalidOperationException()
     {
-        Action act = () => new ZScoreNormalizer(dimension: 2, globalMeans: null, globalStdDevs: new[] { 1f, 2f, 3f });
-        act.Should().Throw<ArgumentException>();
+        IDataPreprocessor[] steps = [Add(1, dimension: 2), Add(1, dimension: 3)];
+
+        FluentActions.Invoking(() => new LinearPipelineCompositePreprocessor(steps))
+            .Should().Throw<InvalidOperationException>().WithMessage("*2*3*");
     }
 
     [Fact]
-    public void Process_EmptyChunk_ReturnsEmptyArray()
+    public void Constructor_ValidSteps_TakesDimensionsFromFirstAndLastStep()
     {
-        var sut = new ZScoreNormalizer(dimension: 1);
+        var sut = new LinearPipelineCompositePreprocessor([Add(1, dimension: 2), new Reshaper(2, 5, Reshaper.ReshapeMethod.TruncateOrZeroFill)]);
+
+        sut.InputDimension.Should().Be(2);
+        sut.OutputDimension.Should().Be(5);
+    }
+
+    [Fact]
+    public void Process_SeveralSteps_RunsThemInOrder()
+    {
+        var sut = new LinearPipelineCompositePreprocessor([Add(1, dimension: 1), Multiply(10), Add(3, dimension: 1)]);
+        using var chunk = new PipelineChunk([[0f], [2f]], 1);
+
+        sut.Process(chunk);
+
+        chunk.CurrentData.ToArray().Should().Equal(13f, 33f);
+    }
+
+    [Fact]
+    public void Process_EmptyChunk_StaysEmpty()
+    {
+        var sut = new LinearPipelineCompositePreprocessor([Add(1, dimension: 1)]);
         using var chunk = new PipelineChunk(Array.Empty<float[]>(), 1);
 
         sut.Process(chunk);
@@ -33,51 +56,13 @@ public class ZScoreNormalizerTests
         chunk.CurrentData.ToArray().Should().BeEmpty();
     }
 
-    [Fact]
-    public void Process_ZeroVariance_SafelyReturnsZeroes()
+    private static Rescaler Add(float amount, int dimension) => new(dimension, frame =>
     {
-        var sut = new ZScoreNormalizer(dimension: 1);
-        var input = new[] { new[] { 42f }, new[] { 42f }, new[] { 42f } };
-        using var chunk = new PipelineChunk(input, 1);
+        for (int i = 0; i < frame.Length; i++) frame[i] += amount;
+    });
 
-        sut.Process(chunk);
-
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { 0f, 0f, 0f });
-    }
-
-    [Fact]
-    public void Process_LocalStats_CalculatesAndScalesCorrectly()
+    private static Rescaler Multiply(float factor) => new(1, frame =>
     {
-        var sut = new ZScoreNormalizer(dimension: 1);
-        var input = new[] { new[] { 0f }, new[] { 10f } };
-        using var chunk = new PipelineChunk(input, 1);
-
-        sut.Process(chunk);
-
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { -1f, 1f });
-    }
-
-    [Fact]
-    public void Process_GlobalStats_UsesProvidedValues()
-    {
-        var sut = new ZScoreNormalizer(dimension: 1, globalMeans: new[] { 10f }, globalStdDevs: new[] { 2f });
-        var input = new[] { new[] { 8f }, new[] { 10f }, new[] { 14f } };
-        using var chunk = new PipelineChunk(input, 1);
-
-        sut.Process(chunk);
-
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { -1f, 0f, 2f });
-    }
-
-    [Fact]
-    public void Process_MultipleDimensions_ScalesIndependently()
-    {
-        var sut = new ZScoreNormalizer(dimension: 2);
-        var input = new[] { new[] { 0f, 10f }, new[] { 10f, 30f } };
-        using var chunk = new PipelineChunk(input, 2);
-
-        sut.Process(chunk);
-
-        chunk.CurrentData.ToArray().Should().BeEquivalentTo(new[] { -1f, -1f, 1f, 1f });
-    }
+        for (int i = 0; i < frame.Length; i++) frame[i] *= factor;
+    });
 }

@@ -10,9 +10,6 @@ namespace Maldact.Tests.BackendTests.PreprocessingTests.PipelinesTests;
 /// Checks that preprocessing doesn't depend on how a stream is split into chunks. Training uses thousands of frames
 /// per chunk and the server uses 64, so a difference here means that a model is served other data than it learned from.
 /// </summary>
-/// <remarks>
-/// Normalization without fixed bounds is left out, because it is documented to use the statistics of each chunk.
-/// </remarks>
 public class PipelineChunkingTests
 {
     private const int Channels = 3;
@@ -34,6 +31,20 @@ public class PipelineChunkingTests
         ["fixed z-score"] =
         [
             Normalize(new() { Method = NormalizationOptions.NormalizationMethod.ZScore, Mean = 0.5f, StdDev = 2 })
+        ],
+        ["min-max per feature"] =
+        [
+            Normalize(new()
+            {
+                Method = NormalizationOptions.NormalizationMethod.MinMax, FeatureMins = [-2, -1, 0], FeatureMaxes = [2, 3, 1]
+            })
+        ],
+        ["z-score per feature"] =
+        [
+            Normalize(new()
+            {
+                Method = NormalizationOptions.NormalizationMethod.ZScore, FeatureMeans = [0, 1, 2], FeatureStdDevs = [1, 2, 3]
+            })
         ],
         ["fft"] =
         [

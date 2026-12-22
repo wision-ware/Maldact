@@ -248,6 +248,27 @@ public class ManifestDatasetTests
             .Should().ThrowAsync<InvalidDataException>().WithMessage("*dataset process*");
     }
 
+    [Theory]
+    [InlineData(NormalizationOptions.NormalizationMethod.MinMax)]
+    [InlineData(NormalizationOptions.NormalizationMethod.ZScore)]
+    public async Task LoadAsync_NormalizationValuesAreMissing_AsksToProcessTheDatasetAgain(
+        NormalizationOptions.NormalizationMethod method)
+    {
+        // arrange: version 1.0.0 stored contracts like this
+        using var dir = new TempDirectory();
+        dir.WriteBinary("train.bin", new float[20]);
+        dir.WriteBinary("val1.bin", new float[20]);
+        var normalization = new PreprocessingStep
+        {
+            Type = PreprocessingStep.PreprocessingStepType.Normalization, Normalization = new NormalizationOptions { Method = method }
+        };
+        WriteManifest(dir, channels: 1, storedRateHz: 100, [normalization], [("val1.bin", 200)]);
+
+        // act & assert
+        await FluentActions.Awaiting(() => ManifestDataset.LoadAsync(dir.DirectoryPath, rngSeed: 42))
+            .Should().ThrowAsync<InvalidDataException>().WithMessage("*normalized*dataset process*");
+    }
+
     private static void WriteManifest(
         TempDirectory dir, int channels, double storedRateHz, List<PreprocessingStep> pipeline,
         (string FileName, double DurationMs)[] validation)

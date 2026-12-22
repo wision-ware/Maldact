@@ -21,17 +21,21 @@ public sealed class DatasetBaker
     /// </summary>
     /// <param name="sourceDirectory">Directory with the raw dataset and its <c>dataset.json</c>.</param>
     /// <param name="targetDirectory">Directory to write to. Created if missing. Existing files are overwritten.</param>
-    /// <param name="contract">The preprocessing to apply. Stored in the new manifest.</param>
+    /// <param name="contract">
+    /// The preprocessing to apply. Stored in the new manifest, with the normalization values that it leaves out.
+    /// </param>
     /// <param name="maxDegreeOfParallelism">Maximum number of streams to process at once, or -1 for no limit.</param>
     /// <exception cref="ArgumentException">A directory is empty.</exception>
     /// <exception cref="FileNotFoundException">The manifest or one of its streams does not exist.</exception>
     /// <exception cref="InvalidOperationException">The contract has no input dimension.</exception>
     /// <exception cref="InvalidDataException">
-    /// The manifest is invalid, or the contract resamples from a different rate than the dataset's.
+    /// The manifest is invalid, or the contract resamples from a different rate than the dataset's, or a
+    /// feature to normalize has no finite value in the training recordings.
     /// </exception>
     /// <remarks>
     /// If the pipeline resamples, the new manifest has the new sample rate, and its durations and events end with
-    /// the last frame that was written.
+    /// the last frame that was written. Normalization values that the contract leaves out are computed from the
+    /// training recordings only.
     /// </remarks>
     public async Task ProcessDatasetAsync(
         string sourceDirectory, 
@@ -63,6 +67,11 @@ public sealed class DatasetBaker
                 $"The preprocessing contract resamples from {contract.InputSampleRate} Hz, " +
                 $"but the dataset was recorded at {manifest.GlobalSampleRateHz} Hz.");
         }
+
+        contract = await NormalizationFitter.FitAsync(
+            contract,
+            manifest.TrainingStreams.Select(s => Path.Combine(sourceDirectory, s.FileName)).ToList(),
+            maxDegreeOfParallelism);
 
         Directory.CreateDirectory(targetDirectory);
 

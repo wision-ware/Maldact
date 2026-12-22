@@ -155,15 +155,30 @@ public record NormalizationOptions
     [Required]
     public NormalizationMethod? Method { get; init; }
     
-    /// <summary>Value mapped to 0 by min-max scaling.</summary>
+    /// <summary>Value mapped to 0 by min-max scaling, for all features.</summary>
     public float? MinBound { get; init; } = null;
-    /// <summary>Value mapped to 1 by min-max scaling. Values outside the bounds are not clipped.</summary>
+    /// <summary>
+    /// Value mapped to 1 by min-max scaling, for all features. Values outside the bounds are not clipped.
+    /// </summary>
     public float? MaxBound { get; init; } = null;
     
-    /// <summary>Standard deviation used by z-score scaling.</summary>
+    /// <summary>Standard deviation used by z-score scaling, for all features.</summary>
     public float? StdDev { get; init; } = null;
-    /// <summary>Mean used by z-score scaling.</summary>
+    /// <summary>Mean used by z-score scaling, for all features.</summary>
     public float? Mean { get; init; } = null;
+
+    /// <summary>Like <see cref="MinBound"/>, with one value per feature. Takes precedence over it.</summary>
+    /// <remarks>
+    /// Statistics that are missing from a contract are computed from the training recordings when a dataset is
+    /// processed, and stored in these per-feature properties.
+    /// </remarks>
+    public float[]? FeatureMins { get; init; }
+    /// <summary>Like <see cref="MaxBound"/>, with one value per feature. Takes precedence over it.</summary>
+    public float[]? FeatureMaxes { get; init; }
+    /// <summary>Like <see cref="StdDev"/>, with one value per feature. Takes precedence over it.</summary>
+    public float[]? FeatureStdDevs { get; init; }
+    /// <summary>Like <see cref="Mean"/>, with one value per feature. Takes precedence over it.</summary>
+    public float[]? FeatureMeans { get; init; }
 }
 
 /// <summary>Options for extracting frequency features with a sliding FFT.</summary>
