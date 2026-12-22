@@ -9,6 +9,7 @@ using Maldact.CLI.Commands.Results;
 using Maldact.CLI.Commands.Server;
 using Maldact.CLI.Commands.Status;
 using Maldact.CLI.Commands.Stream;
+using Maldact.CLI.Errors;
 using Microsoft.Extensions.DependencyInjection;
 using Spectre.Console.Cli;
 
@@ -29,7 +30,7 @@ public static class CliApp
         {
             config.SetApplicationName("maldact");
 
-            config.PropagateExceptions();
+            config.SetExceptionHandler((exception, _) => HandleException(services, exception));
 
             config.AddBranch("server", server =>
             {
@@ -86,5 +87,12 @@ public static class CliApp
         });
 
         return app;
+    }
+
+    /// <summary>Shows an exception. Uses its own provider, because there is no resolver for command-line parse errors.</summary>
+    private static int HandleException(IServiceCollection services, Exception exception)
+    {
+        using var provider = services.BuildServiceProvider();
+        return provider.GetRequiredService<ErrorHandler>().Handle(exception);
     }
 }

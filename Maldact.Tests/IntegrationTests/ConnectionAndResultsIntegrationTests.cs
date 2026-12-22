@@ -37,7 +37,7 @@ public sealed class ConnectionAndResultsIntegrationTests : IntegrationTestBase
         int exitCode = await App.RunAsync(new[] { "results", "latest" });
 
         // Assert
-        exitCode.Should().Be(-1);
+        exitCode.Should().Be(1);
     }
 
     [Theory]
@@ -58,7 +58,7 @@ public sealed class ConnectionAndResultsIntegrationTests : IntegrationTestBase
         int exitCode = await App.RunAsync(new[] { "results", "latest", option, value });
 
         // Assert
-        exitCode.Should().Be(-1);
+        exitCode.Should().Be(1);
         Error.Output.Should().Contain("needs both --host and --key");
     }
 }

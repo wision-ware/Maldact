@@ -11,6 +11,12 @@
 | `Maldact.CLI` | The `maldact` command-line tool |
 | `Maldact.Tests` | Unit and integration tests, load and memory benchmarks |
 
+## Command-line tool
+
+Each command of `Maldact.CLI` gets its services through its constructor. `Composition/` registers them and defines the command tree.
+
+Commands don't write to the console themselves. The view classes in `Rendering/` do, and long operations report their progress to them through `IProgress<T>`. To fail, a command throws an exception. `ErrorHandler` in `Errors/` prints it to standard error and returns exit code 1. Expected errors are thrown as `CliException`.
+
 ## Inference pipeline
 
 Each stream has its own `InferenceEngine` with three stages:

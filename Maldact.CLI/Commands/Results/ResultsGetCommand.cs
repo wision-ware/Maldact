@@ -1,7 +1,7 @@
-using Spectre.Console;
 using Spectre.Console.Cli;
 using System.ComponentModel;
 using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Client.Networking.ServerCommands;
@@ -17,8 +17,8 @@ public sealed class ResultsGetSettings : ConnectionSettings
 }
 
 /// <summary>The <c>results get</c> command: prints results by ID.</summary>
-public sealed class ResultsGetCommand(ITerminal terminal, IConnectionResolver connectionResolver)
-    : BaseResultsCommand<ResultsGetSettings>(terminal, connectionResolver)
+public sealed class ResultsGetCommand(ResultsView view, IConnectionResolver connectionResolver, IServerConnector connector)
+    : BaseResultsCommand<ResultsGetSettings>(view, connectionResolver, connector)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsGetSettings settings) =>

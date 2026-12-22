@@ -38,6 +38,9 @@ internal class StreamingManager
     /// <returns>A task that completes when the manager has stopped.</returns>
     public Task StartAsync(CancellationToken ct) 
     {
+        // started here, so that a port in use is reported to the caller
+        _listener.Start();
+
         // ct isn't passed to Task.Run, so that the loop always runs and closes the listener
         return Task.Run(() => AcceptLoop(ct));
     }
@@ -59,8 +62,6 @@ internal class StreamingManager
     {
         try
         {
-            _listener.Start();
-            
             while (!ct.IsCancellationRequested)
             {
                 try

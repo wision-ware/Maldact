@@ -1,4 +1,6 @@
 using Maldact.CLI.Common;
+using Maldact.CLI.Errors;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,10 +16,22 @@ public static class ServiceRegistration
     {
         services.AddSingleton<ITerminal, Terminal>();
         services.AddSingleton<IConfigurationIndexManager, ConfigurationIndexManager>();
+        services.AddSingleton<IConfigurationInspector, ConfigurationInspector>();
         services.AddSingleton<IConnectionStateIndexManager, ConnectionStateIndexManager>();
         services.AddSingleton<IConnectionResolver, ConnectionResolver>();
+        services.AddSingleton<IServerConnector, ServerConnector>();
         services.AddSingleton<IArtifactLoader, ArtifactLoader>();
         services.AddSingleton<IStreamInputSource, StreamInputSource>();
+        services.AddSingleton<ErrorHandler>();
+
+        services.AddSingleton<ConfigView>();
+        services.AddSingleton<ConnectionView>();
+        services.AddSingleton<DatasetView>();
+        services.AddSingleton<ResultsView>();
+        services.AddSingleton<ServerView>();
+        services.AddSingleton<StatusView>();
+        services.AddSingleton<StreamView>();
+        services.AddSingleton<TrainingView>();
         return services;
     }
 }
