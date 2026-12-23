@@ -81,6 +81,40 @@ public class StreamerTests
         receivedFloats.Should().BeEquivalentTo(payload, "the memory span transmission should perfectly preserve the floating point structure.");
     }
     
+    [Theory]
+    [InlineData("OK\n", ResponseType.Ok)]
+    [InlineData("ERROR: broken\n", ResponseType.Error)]
+    [InlineData("", null)] // the connection is closed without a response
+    public async Task FinishAsync_EndsTheDataAndReturnsTheResponse(string response, ResponseType? expected)
+    {
+        // arrange
+        await using var server = new EphemeralTlsServer();
+        var clientTask = Streamer.ConnectAsync("127.0.0.1", server.Port, new StreamHeader(Guid.NewGuid(), new StreamTime(TimeSpan.Zero)));
+        var serverStream = await server.AcceptClientAsync();
+        await using var streamer = await clientTask;
+        await streamer.SendAsync([1, 2, 3]);
+
+        // act
+        var finishing = streamer.FinishAsync();
+
+        // assert - the server sees the end of the data, and the client waits for the response
+        using var received = new MemoryStream();
+        await serverStream.CopyToAsync(received).WaitAsync(TimeSpan.FromSeconds(10));
+        received.Length.Should().Be(32 + 3 * sizeof(float));
+        finishing.IsCompleted.Should().BeFalse();
+
+        await serverStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(response));
+        await serverStream.DisposeAsync();
+        if (expected is null)
+        {
+            await finishing.Invoking(f => f.WaitAsync(TimeSpan.FromSeconds(10))).Should().ThrowAsync<EndOfStreamException>();
+        }
+        else
+        {
+            (await finishing.WaitAsync(TimeSpan.FromSeconds(10))).Type.Should().Be(expected);
+        }
+    }
+    
     /// <summary>A TLS server on the loopback interface with scripted responses.</summary>
     private class EphemeralTlsServer : IAsyncDisposable
     {

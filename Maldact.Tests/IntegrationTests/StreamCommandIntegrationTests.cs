@@ -2,12 +2,9 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using FluentAssertions;
-using Maldact.Backend.Diagnostics;
 using Maldact.Backend.Server;
 using Maldact.Backend.Server.Authentication;
 using Maldact.Backend.Server.Results;
-using Maldact.Backend.Server.Streaming;
-using Maldact.CLI.Common;
 using Maldact.Client.Streaming;
 using Maldact.Core.Data;
 using Maldact.Core.ML;
@@ -17,21 +14,17 @@ using Maldact.Core.Server.Authentication;
 
 namespace Maldact.Tests.IntegrationTests;
 
-/// <summary>Runs the <c>stream</c> command against a real server with a model that reports one event per stream.</summary>
+/// <summary>Runs the <c>stream</c> command against a real server with a model that reports one event per chunk.</summary>
 [Collection("Integration")]
 public sealed class StreamCommandIntegrationTests : IntegrationTestBase
 {
-    /// <summary>
-    /// The server reads 64 values at a time. The tests send whole chunks, because the server can lose a shorter one at
-    /// the end if the client closes the connection first.
-    /// </summary>
+    /// <summary>The server processes 64 values at a time.</summary>
     private const int ServerChunkBytes = 64 * sizeof(float);
 
     private readonly RecordingEngineFactory _engines = new();
     private readonly CancellationTokenSource _serverCts = new();
     private readonly Task _server;
     private readonly string[] _connection;
-    private volatile ServerDiagnosticMetrics? _metrics;
 
     public StreamCommandIntegrationTests()
     {
@@ -45,8 +38,7 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
         var runtime = new ServerRuntime(control, streaming, CertificateManager.GetCertificate(),
             new Authenticator(new HashSet<AuthToken> { new("user") }, new HashSet<AuthToken>()),
             _engines, () => new InMemoryResultRepository());
-        _server = Task.Run(() => runtime.RunAsync(
-            _serverCts.Token, new SynchronousProgress<ServerDiagnosticMetrics>(metrics => _metrics = metrics)));
+        _server = Task.Run(() => runtime.RunAsync(_serverCts.Token));
         _connection = ["--host", "127.0.0.1", "--port", $"{((IPEndPoint)control.LocalEndpoint).Port}", "--key", "user"];
     }
 
@@ -56,7 +48,6 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
     public async Task Stream_FileCannotBeOpened_KeepsThePreviousResults(string fileName, string expectedError)
     {
         (await StreamFileAsync(new byte[2 * ServerChunkBytes])).Should().Be(0);
-        await WaitForStreamToEndAsync();
         string before = await QueryResultsAsync();
         before.Should().Contain("RESULT Event");
 
@@ -69,8 +60,8 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
     }
 
     [Theory]
-    [InlineData(FloatStreamReader.BlockLength + 128, 0)]
-    [InlineData(128, 1)]
+    [InlineData(FloatStreamReader.BlockLength + 100, 0)]
+    [InlineData(100, 1)]
     [InlineData(FloatStreamReader.BlockLength, 3)]
     public async Task Stream_File_SendsAllCompleteValuesAndWarnsAboutLeftoverBytes(int valueCount, int leftover)
     {
@@ -79,7 +70,6 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
         int exitCode = await StreamFileAsync([.. MemoryMarshal.AsBytes(values.AsSpan()), .. new byte[leftover]]);
 
         exitCode.Should().Be(0);
-        await WaitForStreamToEndAsync();
         _engines.Streams.Single().SequenceEqual(values).Should().BeTrue();
         Error.Output.Should().Contain($"Total bytes ingested: {valueCount * sizeof(float)}");
         if (leftover > 0) Error.Output.Should().Contain($"Warning: The input ended with an incomplete 32-bit value. Leftover bytes that were not sent: {leftover}");
@@ -113,21 +103,105 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
         Error.Output.Should().Contain("Streaming operation cancelled.");
     }
 
-    private Task<int> StreamFileAsync(byte[] data)
+    [Fact]
+    public async Task Stream_SlowModel_ReturnsAfterAllResultsAreSaved()
+    {
+        // takes over a second, and the last chunk is shorter than the others
+        const int chunks = 100;
+        _engines.BeforeChunk = (_, ct) => Task.Delay(10, ct);
+
+        (await StreamFileAsync(new byte[chunks * ServerChunkBytes + 40])).Should().Be(0);
+
+        CountEvents(await QueryResultsAsync()).Should().Be(chunks + 1);
+        _engines.Streams.Single().Should().HaveCount(chunks * 64 + 10);
+        Error.Output.Should().Contain("The server has processed all data.");
+    }
+
+    [Fact]
+    public async Task Stream_WhileTheServerIsProcessing_ResultsCanBeQueried()
+    {
+        var gate = new TaskCompletionSource();
+        _engines.BeforeChunk = (chunk, _) => chunk == 0 ? Task.CompletedTask : gate.Task;
+        var streaming = StreamFileAsync(new byte[3 * ServerChunkBytes]);
+        await WaitUntilStreamIsProcessingAsync();
+
+        CountEvents(await QueryResultsAsync()).Should().BeLessThan(3);
+        streaming.IsCompleted.Should().BeFalse();
+
+        gate.SetResult();
+        (await streaming.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(0);
+        CountEvents(await QueryResultsAsync()).Should().Be(3);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(20_000)] // about 5 MB, so the client is still sending when the server fails
+    public async Task Stream_ModelFails_FailsAndTheKeyCanBeUsedAgainAtOnce(int chunks)
+    {
+        _engines.BeforeChunk = (chunk, _) =>
+            chunk == 1 ? Task.FromException(new InvalidOperationException("model\nbroke")) : Task.CompletedTask;
+
+        (await StreamFileAsync(new byte[chunks * ServerChunkBytes])).Should().Be(1);
+        Error.Output.Should().Contain("Server Error: ERROR: Processing the data failed: model broke")
+            .And.NotContain("has processed all data");
+
+        _engines.BeforeChunk = null;
+        (await StreamFileAsync(new byte[ServerChunkBytes])).Should().Be(0);
+        (await StreamFileAsync(new byte[2 * ServerChunkBytes])).Should().Be(0);
+        CountEvents(await QueryResultsAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Stream_ServerStopsWhileProcessing_Fails()
+    {
+        _engines.BeforeChunk = (_, ct) => Task.Delay(Timeout.Infinite, ct);
+        var streaming = StreamFileAsync(new byte[3 * ServerChunkBytes]);
+        await WaitUntilStreamIsProcessingAsync();
+
+        await _serverCts.CancelAsync();
+
+        (await streaming.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(1);
+        await _server.WaitAsync(TimeSpan.FromSeconds(10)); // a waiting client must not block the shutdown
+        Error.Output.Should().Contain("Server Error: ERROR: The server was stopped");
+    }
+
+    [Fact]
+    public async Task Stream_CancelledWhileTheServerIsProcessing_ReturnsZeroAndTheServerFinishes()
+    {
+        var gate = new TaskCompletionSource();
+        _engines.BeforeChunk = (_, _) => gate.Task;
+        using var cts = new CancellationTokenSource();
+        var streaming = StreamFileAsync(new byte[3 * ServerChunkBytes], cts.Token);
+        await WaitUntilStreamIsProcessingAsync();
+
+        await cts.CancelAsync();
+
+        (await streaming.WaitAsync(TimeSpan.FromSeconds(10))).Should().Be(0);
+        Error.Output.Should().Contain("Streaming operation cancelled.").And.NotContain("has processed all data");
+
+        // the server already has all data
+        gate.SetResult();
+        for (int i = 0; i < 100 && CountEvents(await QueryResultsAsync()) < 3; i++) await Task.Delay(50);
+        CountEvents(await QueryResultsAsync()).Should().Be(3);
+    }
+
+    private static int CountEvents(string results) => results.Split("RESULT Event").Length - 1;
+
+    private Task<int> StreamFileAsync(byte[] data, CancellationToken ct = default)
     {
         string path = Path.Combine(TestDirectory, "input.bin");
         File.WriteAllBytes(path, data);
-        return App.RunAsync(["stream", "-t", "0", "-f", path, .. _connection]);
+        return App.RunAsync(["stream", "-t", "0", "-f", path, .. _connection], ct);
     }
 
-    private async Task WaitForStreamToEndAsync()
+    private async Task WaitUntilStreamIsProcessingAsync()
     {
-        for (int attempt = 0; attempt < 100; attempt++)
+        for (int attempt = 0; attempt < 500; attempt++)
         {
-            if (_metrics?.Sessions.Any(s => s.State == SlotState.Inactive) == true) return;
-            await Task.Delay(100);
+            if (Error.Output.Contains("Waiting for the server")) return;
+            await Task.Delay(20);
         }
-        throw new TimeoutException("The server did not finish processing the stream.");
+        throw new TimeoutException("The command did not send its data.");
     }
 
     private async Task<string> QueryResultsAsync()
@@ -144,29 +218,33 @@ public sealed class StreamCommandIntegrationTests : IntegrationTestBase
         base.Dispose();
     }
 
-    /// <summary>Creates engines that record the values they receive and report an event for the first chunk.</summary>
+    /// <summary>Creates engines that record the values they receive and report an event for each chunk.</summary>
     private sealed class RecordingEngineFactory : IInferenceEngineFactory
     {
         public List<List<float>> Streams { get; } = [];
+
+        /// <summary>Called with the index of each chunk before it is processed.</summary>
+        public Func<int, CancellationToken, Task>? BeforeChunk { get; set; }
 
         public IInferenceEngine Create(StreamTime sessionStartTime)
         {
             var values = new List<float>();
             Streams.Add(values);
-            return new Engine(values, sessionStartTime);
+            return new Engine(values, sessionStartTime, BeforeChunk);
         }
 
-        private sealed class Engine(List<float> values, StreamTime start) : IInferenceEngine
+        private sealed class Engine(List<float> values, StreamTime start, Func<int, CancellationToken, Task>? beforeChunk)
+            : IInferenceEngine
         {
+            private int _chunkIndex;
+
             public int InputDimension => 1;
 
-            public Task<ResultEntry[]> ClassifyAsync(PipelineChunk chunk, CancellationToken ct = default)
+            public async Task<ResultEntry[]> ClassifyAsync(PipelineChunk chunk, CancellationToken ct = default)
             {
-                bool isFirst = values.Count == 0;
+                if (beforeChunk != null) await beforeChunk(_chunkIndex++, ct);
                 values.AddRange(chunk.CurrentData.ToArray());
-                return Task.FromResult<ResultEntry[]>(isFirst
-                    ? [new ResultEntry(new ClassificationClass("Event"), start, start, start, 1, Guid.NewGuid().ToString("N"))]
-                    : []);
+                return [new ResultEntry(new ClassificationClass("Event"), start, start, start, 1, Guid.NewGuid().ToString("N"))];
             }
 
             public void Dispose() { }

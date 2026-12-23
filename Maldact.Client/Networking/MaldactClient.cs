@@ -135,6 +135,26 @@ public sealed class MaldactClient : IAsyncDisposable
         return bytesSent;
     }
 
+    /// <summary>
+    /// Ends the open stream and waits until the server has processed all data and saved the results. No more data can be
+    /// sent afterwards. Without this call, the server can lose the data that it hasn't processed yet.
+    /// </summary>
+    /// <param name="ct">Cancels waiting.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ConnectStreamChannelAsync"/> has not been called, or the server failed to process the data.
+    /// </exception>
+    /// <exception cref="IOException">The connection was lost before the server confirmed the end.</exception>
+    public async Task FinishStreamAsync(CancellationToken ct = default)
+    {
+        if (_streamer is null)
+        {
+            throw new InvalidOperationException("There is no stream to finish. Call ConnectStreamChannelAsync first.");
+        }
+
+        var response = await _streamer.FinishAsync(ct);
+        if (response.Type != ResponseType.Ok) throw new InvalidOperationException(response.Message);
+    }
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {

@@ -35,6 +35,14 @@ public sealed class StreamView(ITerminal terminal)
     public void ShowLeftoverBytes(int byteCount) =>
         terminal.Error.MarkupLine($"[bold yellow]Warning:[/] The input ended with an incomplete 32-bit value. Leftover bytes that were not sent: {byteCount}");
 
+    /// <summary>Shows that everything was sent and the server is still working on it.</summary>
+    public void ShowProcessing() =>
+        terminal.Error.MarkupLine("[grey]Waiting for the server to process the data...[/]");
+
+    /// <summary>Shows that the results are complete.</summary>
+    public void ShowProcessed() =>
+        terminal.Error.MarkupLine("[green]The server has processed all data.[/]");
+
     /// <summary>Shows that streaming was cancelled.</summary>
     public void ShowCancelled() =>
         terminal.Error.MarkupLine("\n[yellow]Streaming operation cancelled.[/]");

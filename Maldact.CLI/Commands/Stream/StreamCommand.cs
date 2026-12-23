@@ -80,7 +80,28 @@ public sealed class StreamCommand(
         view.ShowFinished(bytesSent);
         if (reader.LeftoverByteCount > 0) view.ShowLeftoverBytes(reader.LeftoverByteCount);
 
-        await Task.Delay(500, CancellationToken.None);
+        view.ShowProcessing();
+        try
+        {
+            await client.FinishStreamAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            view.ShowCancelled();
+            return 0;
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new CliException("Server Error", ex.Message);
+        }
+        catch (Exception ex) when (ex is SocketException or IOException)
+        {
+            throw new CliException("Connection Error",
+                "The connection ended before the server confirmed that it processed all data. Some results may be missing.",
+                ex.Message);
+        }
+
+        view.ShowProcessed();
         return 0;
     }
 
