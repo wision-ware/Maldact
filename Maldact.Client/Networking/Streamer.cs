@@ -33,6 +33,7 @@ internal sealed class Streamer : IAsyncDisposable
         try
         {
             await client.ConnectAsync(host, port, ct);
+            EnableKeepAlive(client.Client);
             
             var sslStream = new SslStream(client.GetStream(), leaveInnerStreamOpen: false, TrustAllCertsCallback, null);
             
@@ -76,6 +77,36 @@ internal sealed class Streamer : IAsyncDisposable
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
+    }
+    
+    /// <summary>Tells the server that the data is complete and waits until it has been processed.</summary>
+    /// <param name="ct">Cancels waiting.</param>
+    /// <returns>The server's response, which can be an error.</returns>
+    /// <exception cref="EndOfStreamException">The server closed the connection without a response.</exception>
+    public async Task<ServerResponse> FinishAsync(CancellationToken ct = default)
+    {
+        // Ends only the TLS data. Windows drops a TCP connection that stays half-closed for about two minutes, but
+        // processing can take longer.
+        await _stream.ShutdownAsync().WaitAsync(ct);
+
+        using var reader = new StreamReader(_stream, Encoding.UTF8, leaveOpen: true);
+        string? line = await reader.ReadLineAsync(ct);
+        
+        return string.IsNullOrWhiteSpace(line)
+            ? throw new EndOfStreamException("The server closed the connection without confirming that it processed the data.")
+            : ServerResponse.Parse(line);
+    }
+
+    /// <summary>
+    /// Makes the system check about every 30 seconds that the server's machine still answers, because waiting for the
+    /// response has no time limit.
+    /// </summary>
+    private static void EnableKeepAlive(Socket socket)
+    {
+        socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 30);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 5);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 5);
     }
     
     // todo: switch to target-pinned signature matching or validation store mapping for production

@@ -2,6 +2,7 @@ using System.Net.NetworkInformation;
 using System.Security.Authentication;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking.ServerCommands;
+using Maldact.Client.Streaming;
 using Maldact.Core.Results;
 using Maldact.Core.Server.Authentication;
 using Maldact.Core.Streaming;
@@ -113,6 +114,45 @@ public sealed class MaldactClient : IAsyncDisposable
         }
         
         return _streamer.SendAsync(data, ct);
+    }
+
+    /// <summary>Sends all remaining values of a reader to the open stream, one block at a time.</summary>
+    /// <param name="reader">The values to send.</param>
+    /// <param name="ct">Cancels reading and sending.</param>
+    /// <returns>The number of bytes sent.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ConnectStreamChannelAsync"/> has not been called.
+    /// </exception>
+    public async Task<long> SendAllAsync(FloatStreamReader reader, CancellationToken ct = default)
+    {
+        long bytesSent = 0;
+        await foreach (float[] block in reader.ReadBlocksAsync(ct))
+        {
+            await SendDataAsync(block, ct);
+            bytesSent += block.Length * sizeof(float);
+        }
+
+        return bytesSent;
+    }
+
+    /// <summary>
+    /// Ends the open stream and waits until the server has processed all data and saved the results. No more data can be
+    /// sent afterwards. Without this call, the server can lose the data that it hasn't processed yet.
+    /// </summary>
+    /// <param name="ct">Cancels waiting.</param>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ConnectStreamChannelAsync"/> has not been called, or the server failed to process the data.
+    /// </exception>
+    /// <exception cref="IOException">The connection was lost before the server confirmed the end.</exception>
+    public async Task FinishStreamAsync(CancellationToken ct = default)
+    {
+        if (_streamer is null)
+        {
+            throw new InvalidOperationException("There is no stream to finish. Call ConnectStreamChannelAsync first.");
+        }
+
+        var response = await _streamer.FinishAsync(ct);
+        if (response.Type != ResponseType.Ok) throw new InvalidOperationException(response.Message);
     }
 
     /// <inheritdoc />

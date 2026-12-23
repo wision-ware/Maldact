@@ -4,6 +4,7 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using Maldact.Core.ML.Inference;
 using Maldact.Core.Results;
 using Maldact.Core.Streaming;
@@ -13,6 +14,8 @@ namespace Maldact.Backend.Server.Streaming;
 /// <summary>Accepts data connections and runs inference on them.</summary>
 internal class StreamingManager
 {
+    private static readonly TimeSpan ResponseTimeout = TimeSpan.FromSeconds(5);
+
     private readonly ConcurrentDictionary<string, StreamingSlot> _pendingSessions = new();
     private readonly TcpListener _listener;
     private readonly IInferenceEngineFactory _inferenceFactory;
@@ -120,14 +123,25 @@ internal class StreamingManager
                 
                 if (slot.TryActivate(remoteIpEndPoint.Address.ToString()))
                 {
+                    string? error = null;
                     try 
                     { 
                         await receiver.RunAsync(ct); 
+
+                        // the receiver also returns normally when it is cancelled
+                        if (ct.IsCancellationRequested) error = "The server was stopped before it processed all data.";
+                    }
+                    catch (Exception ex)
+                    {
+                        error = $"Processing the data failed: {ex.Message.ReplaceLineEndings(" ")}";
                     }
                     finally 
                     { 
                         slot.Deactivate(); 
                     }
+
+                    // sent after the slot is free, so that the client can start a new stream at once
+                    await SendResponseAsync(sslStream, error);
                 }
             }
         }
@@ -139,6 +153,23 @@ internal class StreamingManager
         {
             // failed TLS handshake or lost connection
         }
+    }
+
+    /// <summary>Tells the client that all data has been processed, or why not.</summary>
+    /// <param name="stream">The data connection.</param>
+    /// <param name="error">What went wrong, or <see langword="null"/> if all results are saved.</param>
+    private static async Task SendResponseAsync(Stream stream, string? error)
+    {
+        // not cancelled with the server, so that clients also learn about a shutdown
+        using var timeout = new CancellationTokenSource(ResponseTimeout);
+        string response = error is null ? "OK\n" : $"ERROR: {error}\n";
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(response), timeout.Token);
+
+        if (error is null) return;
+
+        // closing while data is still arriving resets the connection, and the client could lose the response
+        var ignored = new byte[64 * 1024];
+        while (await stream.ReadAsync(ignored, timeout.Token) > 0) { }
     }
 
     /// <summary>Reads the header at the start of a data connection.</summary>

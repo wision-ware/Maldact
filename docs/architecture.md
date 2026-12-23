@@ -17,6 +17,8 @@ Each command of `Maldact.CLI` gets its services through its constructor. `Compos
 
 Commands don't write to the console themselves. The view classes in `Rendering/` do, and long operations report their progress to them through `IProgress<T>`. To fail, a command throws an exception. `ErrorHandler` in `Errors/` prints it to standard error and returns exit code 1. Expected errors are thrown as `CliException`.
 
+Code that a client with another interface would need too belongs to `Maldact.Client`. For example, the `stream` command opens its input, but `FloatStreamReader` turns the bytes into blocks of values and `MaldactClient.SendAllAsync` sends them.
+
 ## Inference pipeline
 
 Each stream has its own `InferenceEngine` with three stages:
@@ -92,4 +94,6 @@ The client opens a TLS connection to that port and sends a 32-byte header within
 | 17–24 | Start time in ticks of 100 ns, as a little-endian 64-bit integer. Dates count from 0001-01-01. |
 | 25–31 | Unused |
 
-After the header, the client sends frames as little-endian 32-bit floats until it closes the connection. The server sends nothing back on this connection.
+After the header, the client sends frames as little-endian 32-bit floats. At the end, it sends the TLS message `close_notify`, keeps the TCP connection open, and waits. The server processes the remaining data, saves the results, and answers with one line, `OK` or `ERROR: <message>`, before it closes the connection. If the connection ends without this line, some of the data may not have been processed.
+
+A client that closes the whole connection right after sending can lose data. The server's TLS session tickets are then still unread, so the system resets the connection, and the server drops what it hasn't processed.

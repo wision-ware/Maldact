@@ -125,7 +125,7 @@ maldact results query --host 127.0.0.1 --port 5000 --key my-access-key
 maldact stream [-f <file>] [-t <time>]
 ```
 
-Sends [raw 32-bit floats](dataset-format.md#recordings) to the server, from a file or standard input, until the input ends.
+Sends [raw 32-bit floats](dataset-format.md#recordings) to the server, from a file or standard input, until the input ends. It then waits until the server has processed the data, so a `results query` right after it finds all results. If the server can't finish, `stream` fails.
 
 | Option | Description |
 | --- | --- |
