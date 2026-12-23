@@ -17,6 +17,8 @@ Each command of `Maldact.CLI` gets its services through its constructor. `Compos
 
 Commands don't write to the console themselves. The view classes in `Rendering/` do, and long operations report their progress to them through `IProgress<T>`. To fail, a command throws an exception. `ErrorHandler` in `Errors/` prints it to standard error and returns exit code 1. Expected errors are thrown as `CliException`.
 
+Code that a client with another interface would need too belongs to `Maldact.Client`. For example, the `stream` command opens its input, but `FloatStreamReader` turns the bytes into blocks of values and `MaldactClient.SendAllAsync` sends them.
+
 ## Inference pipeline
 
 Each stream has its own `InferenceEngine` with three stages:

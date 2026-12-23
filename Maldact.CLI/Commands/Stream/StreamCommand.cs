@@ -5,6 +5,7 @@ using Maldact.CLI.Errors;
 using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
+using Maldact.Client.Streaming;
 using Maldact.Core.Results;
 
 namespace Maldact.CLI.Commands.Stream;
@@ -30,8 +31,6 @@ public sealed class StreamCommand(
     IServerConnector connector,
     IStreamInputSource inputSource) : AsyncCommand<StreamSettings>
 {
-    private const int TargetBufferBytes = 64 * 1024; 
-    
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, StreamSettings settings, CancellationToken ct)
     {
@@ -40,58 +39,21 @@ public sealed class StreamCommand(
         var t0 = settings.InitialTime != null 
             ? new StreamTime(settings.InitialTime) 
             : new StreamTime(DateTime.UtcNow);
+
+        // opened first, because reserving the stream discards the previous results
+        await using var input = inputSource.Open(settings.FilePath);
             
         view.ShowConnecting();
         await using var client = await connector.ConnectAsync(state, ct);
         await OpenStreamAsync(client, t0, state, ct);
-
-        await using var stdin = inputSource.Open(settings.FilePath);
             
-        view.ShowStarted(settings.FilePath);
+        view.ShowStarted(input.DisplayName);
 
-        byte[] byteBuffer = new byte[TargetBufferBytes];
-        float[] floatBuffer = new float[TargetBufferBytes/sizeof(float)];
-
-        long totalBytesIngested = 0;
-
+        var reader = new FloatStreamReader(input.Data);
+        long bytesSent;
         try
         {
-            while (!ct.IsCancellationRequested)
-            {
-                int bytesRead = 0;
-                while (bytesRead < TargetBufferBytes)
-                {
-                    int read = await stdin.ReadAsync(byteBuffer.AsMemory(bytesRead, TargetBufferBytes - bytesRead), ct);
-                    
-                    if (read == 0) 
-                    {
-                        if (totalBytesIngested == 0 && bytesRead == 0)
-                        {
-                            view.ShowEmptyInput();
-                            return ErrorHandler.FailureExitCode;
-                        }
-                        
-                        if (bytesRead > 0)
-                        {
-                            int validFloats = bytesRead / sizeof(float);
-                            float[] finalBuffer = new float[validFloats];
-                            Buffer.BlockCopy(byteBuffer, 0, finalBuffer, 0, bytesRead);
-                            
-                            await client.SendDataAsync(finalBuffer, ct);
-                        }
-                        
-                        view.ShowFinished(totalBytesIngested);
-                        await Task.Delay(500, CancellationToken.None);
-                        return 0; 
-                    }
-                    
-                    bytesRead += read;
-                    totalBytesIngested += read;
-                }
-
-                Buffer.BlockCopy(byteBuffer, 0, floatBuffer, 0, TargetBufferBytes);
-                await client.SendDataAsync(floatBuffer, ct);
-            }
+            bytesSent = await client.SendAllAsync(reader, ct);
         }
         catch (OperationCanceledException)
         {
@@ -103,6 +65,22 @@ public sealed class StreamCommand(
             throw new CliException("Unexpected Error during streaming", details: ex.Message);
         }
 
+        if (bytesSent == 0)
+        {
+            if (reader.LeftoverByteCount > 0)
+            {
+                throw new CliException("Input Error",
+                    $"The input has no complete 32-bit value, so nothing was sent. Bytes read: {reader.LeftoverByteCount}");
+            }
+
+            view.ShowEmptyInput();
+            return ErrorHandler.FailureExitCode;
+        }
+
+        view.ShowFinished(bytesSent);
+        if (reader.LeftoverByteCount > 0) view.ShowLeftoverBytes(reader.LeftoverByteCount);
+
+        await Task.Delay(500, CancellationToken.None);
         return 0;
     }
 

@@ -11,12 +11,9 @@ public sealed class StreamView(ITerminal terminal)
         terminal.Error.MarkupLine("[grey]Establishing secure streaming channel...[/]");
 
     /// <summary>Shows that sending has started.</summary>
-    /// <param name="filePath">The file being sent, or <see langword="null"/> for standard input.</param>
-    public void ShowStarted(string? filePath)
-    {
-        string sourceName = filePath != null ? $"file '{Markup.Escape(filePath)}'" : "stdin";
-        terminal.Error.MarkupLine($"[green]Ingesting raw binary stream from {sourceName}...[/]");
-    }
+    /// <param name="inputName">Display name of the input.</param>
+    public void ShowStarted(string inputName) =>
+        terminal.Error.MarkupLine($"[green]Ingesting raw binary stream from {Markup.Escape(inputName)}...[/]");
 
     /// <summary>Shows that the input was empty, and the usual reason for it.</summary>
     public void ShowEmptyInput()
@@ -29,9 +26,14 @@ public sealed class StreamView(ITerminal terminal)
     }
 
     /// <summary>Shows that the input has ended.</summary>
-    /// <param name="totalBytes">Number of bytes read.</param>
+    /// <param name="totalBytes">Number of bytes sent.</param>
     public void ShowFinished(long totalBytes) =>
         terminal.Error.MarkupLine($"\n[yellow]Stream source disconnected. Total bytes ingested:[/] [white]{totalBytes}[/]");
+
+    /// <summary>Warns that the end of the input was not sent, because it isn't a complete value.</summary>
+    /// <param name="byteCount">Number of bytes that were not sent.</param>
+    public void ShowLeftoverBytes(int byteCount) =>
+        terminal.Error.MarkupLine($"[bold yellow]Warning:[/] The input ended with an incomplete 32-bit value. Leftover bytes that were not sent: {byteCount}");
 
     /// <summary>Shows that streaming was cancelled.</summary>
     public void ShowCancelled() =>

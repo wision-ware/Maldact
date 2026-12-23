@@ -137,8 +137,11 @@ public abstract class IntegrationTestBase : IDisposable
         Services.AddSingleton(Mock.Of<IArtifactLoader>(l => l.LoadAsync(It.IsAny<string>()) == Task.FromResult(artifact)));
 
     /// <summary>Makes <c>stream</c> read this stream instead of standard input.</summary>
-    protected void UseStandardInput(Stream stream) =>
-        Services.AddSingleton(Mock.Of<IStreamInputSource>(s => s.Open(null) == stream));
+    protected void UseStandardInput(Stream stream)
+    {
+        var input = new StreamInput(stream, "stdin");
+        Services.AddSingleton(Mock.Of<IStreamInputSource>(s => s.Open(null) == input));
+    }
 
     /// <summary>Writes a configuration to a JSON file and returns its path.</summary>
     protected string WriteConfigFile<T>(string fileName, T data) where T : class

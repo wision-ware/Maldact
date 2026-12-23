@@ -4,7 +4,7 @@ namespace Maldact.CLI.Common;
 public sealed class StreamInputSource : IStreamInputSource
 {
     /// <inheritdoc />
-    public Stream Open(string? filePath) => filePath != null
-        ? File.OpenRead(filePath)
-        : Console.OpenStandardInput();
+    public StreamInput Open(string? filePath) => filePath != null
+        ? new StreamInput(File.OpenRead(filePath), $"file '{filePath}'")
+        : new StreamInput(Console.OpenStandardInput(), "stdin");
 }
