@@ -57,7 +57,7 @@ public class ViewEscapingTests
     public async Task PathsAndHosts_ArePrintedLiterally()
     {
         new ConnectionView(_terminal).ShowConnecting(Tricky, 5);
-        new StreamView(_terminal).ShowStarted(Tricky);
+        new StreamView(_terminal).ShowStarted($"file '{Tricky}'");
         new DatasetView(_terminal).ShowProcessed(Tricky);
         new ServerView(_terminal).ShowStatusSaved(Tricky);
         var training = new TrainingView(_terminal);

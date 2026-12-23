@@ -2,6 +2,7 @@ using System.Net.NetworkInformation;
 using System.Security.Authentication;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking.ServerCommands;
+using Maldact.Client.Streaming;
 using Maldact.Core.Results;
 using Maldact.Core.Server.Authentication;
 using Maldact.Core.Streaming;
@@ -113,6 +114,25 @@ public sealed class MaldactClient : IAsyncDisposable
         }
         
         return _streamer.SendAsync(data, ct);
+    }
+
+    /// <summary>Sends all remaining values of a reader to the open stream, one block at a time.</summary>
+    /// <param name="reader">The values to send.</param>
+    /// <param name="ct">Cancels reading and sending.</param>
+    /// <returns>The number of bytes sent.</returns>
+    /// <exception cref="InvalidOperationException">
+    /// <see cref="ConnectStreamChannelAsync"/> has not been called.
+    /// </exception>
+    public async Task<long> SendAllAsync(FloatStreamReader reader, CancellationToken ct = default)
+    {
+        long bytesSent = 0;
+        await foreach (float[] block in reader.ReadBlocksAsync(ct))
+        {
+            await SendDataAsync(block, ct);
+            bytesSent += block.Length * sizeof(float);
+        }
+
+        return bytesSent;
     }
 
     /// <inheritdoc />
