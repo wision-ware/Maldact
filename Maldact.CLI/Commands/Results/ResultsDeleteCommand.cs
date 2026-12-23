@@ -1,8 +1,8 @@
-using Spectre.Console;
 using Spectre.Console.Cli;
 using System.ComponentModel;
 using Maldact.Backend.Server.ControlProtocol.Responses;
 using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Client.Networking;
 using Maldact.Client.Networking.ServerCommands;
@@ -18,8 +18,8 @@ public sealed class ResultsDeleteSettings : ConnectionSettings
 }
 
 /// <summary>The <c>results delete</c> command: deletes results by ID.</summary>
-public sealed class ResultsDeleteCommand(ITerminal terminal, IConnectionResolver connectionResolver)
-    : BaseResultsCommand<ResultsDeleteSettings>(terminal, connectionResolver)
+public sealed class ResultsDeleteCommand(ResultsView view, IConnectionResolver connectionResolver, IServerConnector connector)
+    : BaseResultsCommand<ResultsDeleteSettings>(view, connectionResolver, connector)
 {
     /// <inheritdoc />
     protected override Task<ServerResponse> SendServerRequestAsync(MaldactClient client, ResultsDeleteSettings settings) =>

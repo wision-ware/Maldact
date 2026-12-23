@@ -1,23 +1,17 @@
 using System.Net;
 using System.Net.Sockets;
-using System.Xml;
 using Maldact.Backend.Diagnostics;
-using Maldact.Backend.ML;
 using Maldact.Backend.ML.Builders;
-using Maldact.Backend.ML.Inference;
 using Maldact.Backend.Server;
-using Maldact.Backend.Server.Authentication;
 using Maldact.Backend.Server.Builders;
 using Maldact.Backend.Server.Results;
-using Maldact.Backend.Server.Streaming;
 using Maldact.CLI.Common;
+using Maldact.CLI.Errors;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
 using Maldact.Common.Configuration.JsonConfiguration;
 using Maldact.Core.Config;
 using Maldact.Core.Config.ConfigDefinitions;
-using Maldact.Core.Server;
-using Spectre.Console;
-using TorchSharp;
 
 namespace Maldact.CLI.Commands.Server;
 
@@ -53,124 +47,41 @@ public sealed class ServerStartSettings : GlobalCommandSettings
 /// </summary>
 /// <remarks>The server listens on the loopback interface only.</remarks>
 public sealed class ServerStartCommand(
-    ITerminal terminal,
+    ServerView view,
     IConfigurationIndexManager configurationIndexManager,
     IArtifactLoader artifactLoader) : AsyncCommand<ServerStartSettings>
 {
     /// <inheritdoc />
     protected override async Task<int> ExecuteAsync(CommandContext context, ServerStartSettings settings, CancellationToken ct)
     {
-        IConfigurationProvider<ServerConfiguration> serverConfigProvider;
-        ServerRuntime? runtime = null;
-        int ctPort = settings.ControlPort;
-        
-        await terminal.Error.Status()
-            .Spinner(Spinner.Known.Dots)
-            .SpinnerStyle(Style.Parse("yellow bold"))
-            .StartAsync("Starting Maldact server...", async ctx =>
-            {
-                ctx.Status("Loading server configuration...");
-                if (settings.ConfigPath is null)
-                {
-                    serverConfigProvider = configurationIndexManager.GetServerConfigurationProvider() 
-                                           ?? throw new InvalidDataException("No server configuration found in application index.");
-                }
-                else
-                {
-                    serverConfigProvider = new JsonConfigurationProvider<ServerConfiguration>(settings.ConfigPath);
-                }
-
-                ctx.Status("Loading SSL certificate...");
-                var certificate = CertificateManager.GetCertificate();
-
-                ctx.Status($"Loading deployment artifact zip: {Path.GetFileName(settings.ArtifactPath)}...");
-                var artifact = await artifactLoader.LoadAsync(settings.ArtifactPath);
-
-                ctx.Status("Initializing inference engine...");
-                var inferenceFactory = new InferenceEngineFactory(artifact);
-                var authenticator = serverConfigProvider.Config.BuildAuthenticator();
-
-                ctx.Status("Binding TCP listeners...");
-                var serverListener = new TcpListener(IPAddress.Loopback, settings.ControlPort);
-                var streamingListener = new TcpListener(IPAddress.Loopback, settings.StreamingPort);
-                
-                ctPort = ((IPEndPoint)serverListener.LocalEndpoint).Port;
-                
-                runtime = new ServerRuntime(
-                    controlTcpListener: serverListener,
-                    streamingTcpListener: streamingListener,
-                    certificate: certificate,
-                    authenticator: authenticator,
-                    inferenceEngineFactory: inferenceFactory,
-                    resultRepositoryFactory: () => new InMemoryResultRepository()
-                );
-                
-                await Task.Delay(200);
-            });
+        var runtime = await view.ShowStartingAsync(settings.ArtifactPath, progress => CreateRuntimeAsync(settings, progress));
         
         using var serverCancellation = new CancellationTokenSource();
         var currentMetrics = new ServerDiagnosticMetrics(DateTimeOffset.Now, 0, 0, 0, 0, Array.Empty<StreamDiagnostic>());
-        var progress = new Progress<ServerDiagnosticMetrics>(m => currentMetrics = m);
+        var metricsProgress = new Progress<ServerDiagnosticMetrics>(m => currentMetrics = m);
 
-        var runtimeTask = runtime!.RunAsync(serverCancellation.Token, progress);
+        var runtimeTask = runtime.RunAsync(serverCancellation.Token, metricsProgress);
+        await ThrowIfFailedAsync(runtimeTask, settings);
 
         ConsoleCancelEventHandler cancelHandler = (s, e) => e.Cancel = true;
         Console.CancelKeyPress += cancelHandler;
 
         try
         {
-            bool shutdownConfirmed = false;
-            while (!shutdownConfirmed)
+            while (true)
             {
-                terminal.Out.MarkupLine($"[bold green]✔ Server running on port[/] [yellow]{ctPort}[/][bold green]." +
-                                        $"[/] Press [yellow]'Q'[/] to stop.\n");
+                view.ShowRunning(settings.ControlPort);
 
-                await terminal.Out.Live(currentMetrics.RenderDashboard())
-                    .StartAsync(async ctx =>
-                    {
-                        while (!ct.IsCancellationRequested && !runtime.IsRemotelyKilled)
-                        {
-                            ctx.UpdateTarget(currentMetrics.RenderDashboard());
+                await view.ShowDashboardAsync(
+                    () => currentMetrics,
+                    shouldClose: () => ct.IsCancellationRequested || runtime.IsRemotelyKilled || runtimeTask.IsFaulted);
+                await ThrowIfFailedAsync(runtimeTask, settings);
 
-                            if (!Console.IsInputRedirected && Console.KeyAvailable)
-                            {
-                                var keyInfo = Console.ReadKey(intercept: true);
-                                if (keyInfo.Key == ConsoleKey.Q || 
-                                   keyInfo is { Modifiers: ConsoleModifiers.Control, Key: ConsoleKey.C })
-                                {
-                                    break;
-                                }
-                            }
-
-                            await Task.Delay(250);
-                        }
-                    });
-
-                terminal.Error.MarkupLine("\n[bold red]Shutdown requested.[/]");
-                
-                shutdownConfirmed = true; 
-                
-                if (runtime.IsRemotelyKilled)
-                {
-                    terminal.Error.MarkupLine("\n[bold red]Remote shutdown command received.[/]");
-                    shutdownConfirmed = true; 
-                }
-                
-                else if (!Console.IsInputRedirected)
-                {
-                    shutdownConfirmed = await terminal.Error.ConfirmAsync(
-                        "Are you sure you want to stop the server? Unsaved cached data will be lost.", 
-                        defaultValue: false);
-                }
-
-                if (!shutdownConfirmed)
-                {
-                    terminal.Error.MarkupLine("[grey]Resuming dashboard...[/]");
-                    await Task.Delay(800);
-                }
+                if (await view.ConfirmShutdownAsync(runtime.IsRemotelyKilled)) break;
+                await Task.Delay(800);
             }
 
-            terminal.Error.MarkupLine("[grey]Stopping background services...[/]");
+            view.ShowStopping();
             await serverCancellation.CancelAsync();
 
             try
@@ -181,12 +92,61 @@ public sealed class ServerStartCommand(
             {
             }
 
-            terminal.Out.MarkupLine("[bold green]Server stopped safely.[/]");
+            view.ShowStopped();
             return 0;
         }
         finally
         {
             Console.CancelKeyPress -= cancelHandler;
+        }
+    }
+
+    private async Task<ServerRuntime> CreateRuntimeAsync(ServerStartSettings settings, IProgress<ServerStartStep> progress)
+    {
+        progress.Report(ServerStartStep.LoadingConfiguration);
+        var serverConfigProvider = ConfigurationLoader.Load<IConfigurationProvider<ServerConfiguration>>(() =>
+            settings.ConfigPath is null
+                ? configurationIndexManager.GetServerConfigurationProvider() 
+                  ?? throw new InvalidDataException("No server configuration found in application index.")
+                : new JsonConfigurationProvider<ServerConfiguration>(settings.ConfigPath));
+
+        progress.Report(ServerStartStep.LoadingCertificate);
+        var certificate = CertificateManager.GetCertificate();
+
+        progress.Report(ServerStartStep.LoadingArtifact);
+        var artifact = await artifactLoader.LoadAsync(settings.ArtifactPath);
+
+        progress.Report(ServerStartStep.CreatingInferenceEngine);
+        var inferenceFactory = new InferenceEngineFactory(artifact);
+        var authenticator = serverConfigProvider.Config.BuildAuthenticator();
+
+        progress.Report(ServerStartStep.BindingListeners);
+        var runtime = new ServerRuntime(
+            controlTcpListener: new TcpListener(IPAddress.Loopback, settings.ControlPort),
+            streamingTcpListener: new TcpListener(IPAddress.Loopback, settings.StreamingPort),
+            certificate: certificate,
+            authenticator: authenticator,
+            inferenceEngineFactory: inferenceFactory,
+            resultRepositoryFactory: () => new InMemoryResultRepository()
+        );
+        
+        await Task.Delay(200);
+        return runtime;
+    }
+
+    /// <summary>Reports why the server stopped by itself, usually because a port is in use.</summary>
+    private static async Task ThrowIfFailedAsync(Task runtimeTask, ServerStartSettings settings)
+    {
+        if (!runtimeTask.IsFaulted) return;
+
+        try
+        {
+            await runtimeTask;
+        }
+        catch (SocketException ex)
+        {
+            throw new CliException(
+                "Network Error", $"Could not listen on ports {settings.ControlPort} and {settings.StreamingPort}.", ex.Message);
         }
     }
 }

@@ -1,8 +1,7 @@
-using Maldact.CLI.Common;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
-using Maldact.Core.Config.ConfigDefinitions;
-using Spectre.Console;
 using Spectre.Console.Cli;
+using Maldact.Core.Config.ConfigDefinitions;
 
 namespace Maldact.CLI.Commands.Config.Set;
 
@@ -12,8 +11,8 @@ public sealed class ConfigSetPreprocessingContractSettings : SetSettings;
 /// <summary>
 /// The <c>config set preprocessing-contract</c> command: registers a preprocessing contract for later commands.
 /// </summary>
-public sealed class ConfigSetPreprocessingContractCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
-    : BaseConfigSetCommand<ConfigSetPreprocessingContractSettings, PreprocessingContract>(terminal, configurationIndexManager)
+public sealed class ConfigSetPreprocessingContractCommand(ConfigView view, IConfigurationIndexManager configurationIndexManager)
+    : BaseConfigSetCommand<ConfigSetPreprocessingContractSettings, PreprocessingContract>(view, configurationIndexManager)
 {
     /// <inheritdoc />
     protected override string SubsystemLabel => "Preprocessing Contract";

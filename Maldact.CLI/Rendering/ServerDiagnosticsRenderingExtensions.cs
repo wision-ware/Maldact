@@ -2,7 +2,7 @@ using Maldact.Backend.Diagnostics;
 using Spectre.Console;
 using Spectre.Console.Rendering;
 
-namespace Maldact.CLI.Common;
+namespace Maldact.CLI.Rendering;
 
 /// <summary>Displays server metrics in the terminal.</summary>
 public static class ServerDiagnosticsRenderingExtensions

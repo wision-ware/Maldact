@@ -1,20 +1,18 @@
-using Maldact.CLI.Common;
-using Maldact.Client.Indexing;
-using Maldact.Client.Networking;
-using Spectre.Console;
+using Maldact.CLI.Rendering;
 using Spectre.Console.Cli;
+using Maldact.Client.Indexing;
 
 namespace Maldact.CLI.Commands.Disconnect;
 
 /// <summary>The <c>disconnect</c> command: deletes the saved connection. The server is not contacted.</summary>
-public sealed class DisconnectCommand(ITerminal terminal, IConnectionStateIndexManager connectionStateIndexManager)
+public sealed class DisconnectCommand(ConnectionView view, IConnectionStateIndexManager connectionStateIndexManager)
     : Command
 {
     /// <inheritdoc />
     protected override int Execute(CommandContext context, CancellationToken ct)
     {
         connectionStateIndexManager.SetNewState(null);
-        terminal.Out.MarkupLine("[bold green]✔ Successfully disconnected from the active server gateway profile.[/]");
+        view.ShowDisconnected();
         return 0;
     }
 }

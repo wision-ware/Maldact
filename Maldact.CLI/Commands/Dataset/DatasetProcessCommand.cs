@@ -1,12 +1,12 @@
 using System.ComponentModel;
-using System.Text.Json;
 using Maldact.Backend.ML.Training.Data;
 using Maldact.CLI.Common;
+using Maldact.CLI.Errors;
+using Maldact.CLI.Rendering;
 using Maldact.Client.Indexing;
+using Spectre.Console.Cli;
 using Maldact.Common.Configuration.JsonConfiguration;
 using Maldact.Core.Config.ConfigDefinitions;
-using Spectre.Console;
-using Spectre.Console.Cli;
 
 namespace Maldact.CLI.Commands.Dataset;
 
@@ -35,7 +35,7 @@ public sealed class DatasetProcessSettings : GlobalCommandSettings
 }
 
 /// <summary>The <c>dataset process</c> command: preprocesses a raw dataset for training.</summary>
-public sealed class DatasetProcessCommand(ITerminal terminal, IConfigurationIndexManager configurationIndexManager)
+public sealed class DatasetProcessCommand(DatasetView view, IConfigurationIndexManager configurationIndexManager)
     : AsyncCommand<DatasetProcessSettings>
 {
     /// <inheritdoc />
@@ -50,37 +50,28 @@ public sealed class DatasetProcessCommand(ITerminal terminal, IConfigurationInde
         {
             if (!File.Exists(settings.ContractPath))
             {
-                terminal.Error.MarkupLine($"[bold red]File error:[/] Specified preprocessing contract override file missing: [yellow]{settings.ContractPath}[/]");
-                return 1;
+                throw new CliException("File error", $"Specified preprocessing contract override file missing: {settings.ContractPath}");
             }
             
-            var provider = new JsonConfigurationProvider<PreprocessingContract>(settings.ContractPath);
-            contract = provider.Config;
+            contract = ConfigurationLoader.Load(() =>
+                new JsonConfigurationProvider<PreprocessingContract>(settings.ContractPath).Config);
         }
         else
         {   
-            var provider = configurationIndexManager.GetPreprocessingContractProvider();
-            contract = provider?.Config;
+            contract = ConfigurationLoader.Load(() =>
+                configurationIndexManager.GetPreprocessingContractProvider()?.Config);
         }
 
         if (contract == null)
         {
-            terminal.Error.MarkupLine($"[bold red]Error:[/] No processing parameters specified. Provide a local contract " +
-                                      $"path using [grey]--contract[/] or run the configuration command to register a global contract state first.");
-            return 1;
+            throw new CliException("Error", "No processing parameters specified. Provide a local contract path using " +
+                                            "--contract or run the configuration command to register a global contract state first.");
         }
 
-        await terminal.Error.Status()
-            .Spinner(Spinner.Known.Dots)
-            .SpinnerStyle(Style.Parse("green bold"))
-            .StartAsync($"Processing dataset files using multi-threaded execution pools (Threads: {settings.MaxParallelism})...", async ctx =>
-            {
-                var orchestrator = new DatasetBaker();
-                await orchestrator.ProcessDatasetAsync(sourceDir, targetDir, contract, settings.MaxParallelism);
-            });
+        await view.ShowProcessingAsync(settings.MaxParallelism, () =>
+            new DatasetBaker().ProcessDatasetAsync(sourceDir, targetDir, contract, settings.MaxParallelism));
 
-        terminal.Out.MarkupLine("[bold green]✔ Dataset compilation completed successfully.[/]");
-        terminal.Out.MarkupLine($"[grey]Outputs written to target environment folder:[/] [white]{targetDir}[/]");
+        view.ShowProcessed(targetDir);
 
         return 0;
     }

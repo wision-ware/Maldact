@@ -12,10 +12,11 @@ Add `--help` to any command to see its options.
 | [`stream`](#stream) | Send data to the server |
 | [`results`](#results) | Query detected events |
 
-Results are written to standard output, progress and errors to standard error. Commands return 0 on success, with these exceptions:
+Results are written to standard output, progress and errors to standard error. Commands return 0 on success and 1 on failure, with these exceptions:
 
-- `server stop` also returns 0 if the server refuses to stop.
 - `stream` also returns 0 if it is cancelled.
+- `status` also returns 0 if the server can't be reached.
+- `config get` also returns 0 if no file is registered.
 - `results delete` returns 1 even if it succeeds.
 
 Registered files and the current connection are saved in `~/.maldact`, or `%APPDATA%\Maldact` on Windows.
